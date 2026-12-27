@@ -28,10 +28,25 @@ class MapDownloader(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class UsbDevice:
+    vendor_id: str
+    product_id: str
+    manufacturer: str
+    product: str
+
+
+class DeviceWatcher(Protocol):
+    """Détecte le Fairphone 6 branché en USB."""
+
+    def find_fairphone(self) -> UsbDevice | None:
+        ...
+
+
 class PhoneStorage(Protocol):
     """Inventaire (et plus tard écriture) des fichiers OsmAnd sur le téléphone.
 
-    L'adaptateur v1 visé est MTP. Ce squelette ne fournit qu'un fake mémoire.
+    L'adaptateur v1 est MTP. Le fake mémoire sert aux tests.
     """
 
     def list_files(self) -> Sequence[StoredFile]:
@@ -41,5 +56,5 @@ class PhoneStorage(Protocol):
         ...
 
     def write_file(self, name: str, data: bytes) -> None:
-        """Écriture prévue pour plus tard. Le fake reste en mémoire."""
+        """Le fake écrit en mémoire. L'adaptateur MTP refuse encore l'écriture."""
         ...

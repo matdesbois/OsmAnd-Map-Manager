@@ -12,7 +12,7 @@ Périmètre retenu pour la v1 :
 - au branchement : **fenêtre et icône de notification** ;
 - licence **MIT**.
 
-Le dépôt contient le squelette (domaine, ports, parseur `get_indexes`, fake téléphone, UI minimale) et le **téléchargeur HTTPS**. Les tests n’appellent pas le serveur OsmAnd. Aucune écriture réelle n’est faite sur le téléphone.
+Le dépôt contient le squelette (domaine, ports, parseur `get_indexes`, fake téléphone, UI minimale), le **téléchargeur HTTPS** et un **adaptateur MTP en lecture**. Les tests n’appellent pas le serveur OsmAnd et n’exigent pas de téléphone. Aucune écriture réelle n’est faite sur le téléphone.
 
 ## Pourquoi cet outil
 
@@ -29,13 +29,13 @@ Le code est organisé en couches. Le domaine ne connaît ni Qt, ni USB, ni HTTP.
 ```text
 UI PySide6  →  application  →  domaine
                     ↑
-            infrastructure (parseur XML, téléchargeur HTTPS, fake téléphone)
+            infrastructure (parseur XML, téléchargeur HTTPS, USB, MTP, fake téléphone)
 ```
 
 - **`domain`** : normalisation des noms OsmAnd et règle de mise à jour.
-- **`application`** : ports `RemoteCatalog`, `MapDownloader` et `PhoneStorage`, cas d’usage « proposer les mises à jour ».
-- **`infrastructure`** : parseur `get_indexes`, téléchargeur HTTPS et `PhoneStorage` en mémoire.
-- **`ui`** : fenêtre PySide6 minimale qui démarre, sans détection USB réelle.
+- **`application`** : ports `RemoteCatalog`, `MapDownloader`, `DeviceWatcher` et `PhoneStorage`, cas d’usage « proposer les mises à jour ».
+- **`infrastructure`** : parseur `get_indexes`, téléchargeur HTTPS, détection sysfs Fairphone 6, inventaire MTP via `gio`, et `PhoneStorage` en mémoire.
+- **`ui`** : fenêtre PySide6 minimale qui démarre. L’inventaire MTP n’est pas encore branché à l’interface.
 
 ### Noms de fichiers
 
@@ -51,7 +51,9 @@ Seules les cartes **déjà présentes** sont considérées. Une carte est propos
 
 Le zip est récupéré en HTTPS (`https://download.osmand.net/download?file=…`), en suivant les redirections vers le miroir. Un fichier `.part` permet la reprise `Range`. La taille du zip est comparée à `containerSize`, puis le `.obf` extrait à `contentSize`. Le fichier produit porte le nom local sans `_2`, par exemple `Andorra_europe.obf`. `Last-Modified` HTTP n’est pas utilisé comme date de carte.
 
-Le remplacement d’un gros `.obf` par MTP n’est pas encore testé : le transfert réel n’est pas encore implémenté.
+### Téléphone MTP
+
+Le Fairphone 6 est reconnu par USB `18d1:4ee1` (ou `4ee2`) **et** la chaîne produit `The Fairphone (Gen. 6)`. Le VID/PID seul ne suffit pas. L’inventaire lit `Android/data/net.osmand/files/` via `gio` / `gvfs`, à partir de l’URI MTP réellement montée, pas seulement `mtp://[usb:bus,dev]/`. `gvfs-backends` est requis. L’écriture MTP reste désactivée tant que le remplacement d’un gros `.obf` n’a pas été testé.
 
 ## Installation et lancement
 
@@ -71,20 +73,20 @@ osmand-map-manager
 python -m osmand_map_manager
 ```
 
-La détection USB réelle n’est pas encore branchée. La fenêtre s’ouvre et indique que le squelette n’inventorie pas encore le téléphone.
+La fenêtre s’ouvre encore sans inventaire automatique. L’adaptateur MTP peut être utilisé dès que le Fairphone est déverrouillé, en transfert de fichiers, avec `gvfs-backends` installé.
 
-Dépendances système prévues pour les étapes suivantes (pas nécessaires pour les tests de ce squelette) : `gvfs-backends` pour MTP, règles udev Android. Sur le Fairphone 6 mesuré : USB `18d1:4ee1`, `iProduct` `The Fairphone (Gen. 6)`.
+Dépendances système pour l’inventaire réel : `gvfs-backends`, règles udev Android. Sur le Fairphone 6 mesuré : USB `18d1:4ee1`, `iProduct` `The Fairphone (Gen. 6)`.
 
 ## Tests
 
-Les tests n’appellent pas `download.osmand.net`. Ils s’appuient sur une fixture XML réduite, un téléphone factice en mémoire et un serveur HTTP local qui imite redirection, zip et reprise `Range`.
+Les tests n’appellent pas `download.osmand.net` et n’utilisent pas de téléphone réel. Ils s’appuient sur une fixture XML réduite, un téléphone factice en mémoire, un serveur HTTP local, un faux sysfs USB et un faux client `gio`.
 
 ```bash
 pip install -e ".[dev]"
 pytest
 ```
 
-PySide6 n’est pas requis pour lancer `pytest` : les tests couvrent le domaine, le parseur et le téléchargeur. L’interface se lance après installation du paquet.
+PySide6 n’est pas requis pour lancer `pytest` : les tests couvrent le domaine, le parseur, le téléchargeur, la détection USB et l’inventaire MTP simulé. L’interface se lance après installation du paquet.
 
 La CI GitHub Actions exécute la même commande `pytest`, sans réseau OsmAnd.
 
