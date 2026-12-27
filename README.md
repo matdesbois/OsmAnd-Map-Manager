@@ -1,6 +1,6 @@
 # OsmAnd Map Manager
 
-Outil Linux (Debian) qui, au branchement d’un **Fairphone 6**, propose de mettre à jour les cartes OsmAnd **déjà présentes** sur le téléphone. Ce n’est pas un clone d’OsmAnd : c’est un gestionnaire de fichiers cartographiques.
+Outil Linux (Debian) qui, au branchement d’un **Fairphone 6**, propose de mettre à jour les cartes OsmAnd déjà présentes et d’installer des cartes standard absentes. Ce n’est pas un clone d’OsmAnd : c’est un gestionnaire de fichiers cartographiques.
 
 Périmètre retenu pour la v1 :
 
@@ -12,15 +12,15 @@ Périmètre retenu pour la v1 :
 - au branchement : **fenêtre et icône de notification** ;
 - licence **MIT**.
 
-Le dépôt contient le squelette, le téléchargeur HTTPS, l’adaptateur MTP, une **UI PySide6** et l’orchestration : détection, proposition, téléchargement, remplacement des cartes déjà présentes, bilan. Les tests n’appellent pas le serveur OsmAnd et n’exigent pas de téléphone. Le remplacement d’un gros `.obf` en MTP réel n’a pas encore été mesuré sur le Fairphone 6.
+Le dépôt contient le téléchargeur HTTPS, l’adaptateur MTP, une **UI PySide6** et l’orchestration : détection, proposition de mise à jour, proposition d’installation, téléchargement, transfert, bilan. Les tests n’appellent pas le serveur OsmAnd et n’exigent pas de téléphone. Le 28 décembre 2026, la mise à jour d’une carte a fonctionné sur le Fairphone 6 de l’utilisateur.
 
 ## Pourquoi cet outil
 
-OsmAnd republie les cartes standard environ une fois par mois. Les mettre à jour depuis le téléphone consomme le quota de la version gratuite, la connexion mobile et du temps. L’idée : brancher le Fairphone, voir quelles cartes sont déjà là, comparer avec le catalogue, puis proposer de ne rafraîchir que celles-ci.
+OsmAnd republie les cartes standard environ une fois par mois. Les mettre à jour depuis le téléphone consomme le quota de la version gratuite, la connexion mobile et du temps. L’idée : brancher le Fairphone, voir quelles cartes sont déjà là, comparer avec le catalogue, proposer de rafraîchir celles-ci, et installer une carte standard encore absente si vous la sélectionnez.
 
 La page [list.php](https://download.osmand.net/list.php) est un tableau HTML destiné à un navigateur. L’application OsmAnd lit plutôt l’index XML `https://download.osmand.net/get_indexes`. Ce squelette parse cet XML, limité aux éléments `region` de `type="map"`. `list.php` n’est pas la source principale.
 
-Les données OpenStreetMap sont sous ODbL. Les fichiers `.obf` sont publiés par OsmAnd. L’usage visé est personnel : mise à jour des cartes déjà présentes, sans miroir public ni téléchargement du monde entier.
+Les données OpenStreetMap sont sous ODbL. Les fichiers `.obf` sont publiés par OsmAnd. L’usage visé est personnel : mise à jour et installation ciblée, sans miroir public ni téléchargement du monde entier.
 
 ## Architecture
 
@@ -32,10 +32,10 @@ UI PySide6  →  application  →  domaine
             infrastructure (parseur XML, téléchargeur HTTPS, USB, MTP, fake téléphone)
 ```
 
-- **`domain`** : normalisation des noms OsmAnd et règle de mise à jour.
-- **`application`** : ports `RemoteCatalog`, `MapDownloader`, `DeviceWatcher` et `PhoneStorage`, cas d’usage « proposer les mises à jour » et « appliquer les mises à jour ».
-- **`infrastructure`** : parseur `get_indexes`, téléchargeur HTTPS, détection sysfs Fairphone 6, inventaire et remplacement MTP via `gio`, et `PhoneStorage` en mémoire.
-- **`ui`** : fenêtre PySide6, icône de notification, détection du Fairphone 6, liste des cartes, confirmation, progression et bilan.
+- **`domain`** : normalisation des noms OsmAnd, règle de mise à jour, liste des cartes installables.
+- **`application`** : ports `RemoteCatalog`, `MapDownloader`, `DeviceWatcher` et `PhoneStorage`, cas d’usage de proposition, de mise à jour et d’installation.
+- **`infrastructure`** : parseur `get_indexes`, téléchargeur HTTPS, détection sysfs Fairphone 6, inventaire, remplacement et installation MTP via `gio`, et `PhoneStorage` en mémoire.
+- **`ui`** : fenêtre PySide6, icône de notification, listes des cartes présentes et installables, confirmation, barre de progression et bilan.
 
 ### Noms de fichiers
 
@@ -45,7 +45,9 @@ Cartes observées sur le Fairphone 6 le 27 décembre 2026 : `World_basemap_mini.
 
 ### Règle de mise à jour
 
-Seules les cartes **déjà présentes** sont considérées. Une carte est proposée à la mise à jour lorsque la **taille locale** diffère du champ catalogue **`contentSize`** (taille exacte du `.obf` extrait). La date du fichier (`mtime`) seule ne suffit pas : une copie MTP peut modifier la date sans garantir que les octets correspondent à la version publiée.
+Une carte déjà présente est proposée à la mise à jour lorsque la **taille locale** diffère du champ catalogue **`contentSize`** (taille exacte du `.obf` extrait). La date du fichier (`mtime`) seule ne suffit pas : une copie MTP peut modifier la date sans garantir que les octets correspondent à la version publiée.
+
+Les cartes standard du catalogue **absentes** du téléphone apparaissent dans une seconde liste. Rien n’est installé sans sélection et confirmation.
 
 ### Téléchargement
 
@@ -53,13 +55,17 @@ Le zip est récupéré en HTTPS (`https://download.osmand.net/download?file=…`
 
 ### Téléphone MTP
 
-Le Fairphone 6 est reconnu par USB `18d1:4ee1` (ou `4ee2`) **et** la chaîne produit `The Fairphone (Gen. 6)`. Le VID/PID seul ne suffit pas. L’inventaire lit `Android/data/net.osmand/files/` via `gio` / `gvfs`, à partir de l’URI MTP réellement montée, pas seulement `mtp://[usb:bus,dev]/`. `gvfs-backends` est requis. Le remplacement copie d’abord vers `nom.obf.part`, vérifie la taille, retire l’ancien fichier, puis renomme. Seules les cartes déjà présentes sont remplacées. Fermez OsmAnd avant le transfert.
+Le Fairphone 6 est reconnu par USB `18d1:4ee1` (ou `4ee2`) **et** la chaîne produit `The Fairphone (Gen. 6)`. Le VID/PID seul ne suffit pas. L’inventaire lit `Android/data/net.osmand/files/` via `gio` / `gvfs`, à partir de l’URI MTP réellement montée, pas seulement `mtp://[usb:bus,dev]/`. `gvfs-backends` est requis. Le remplacement ou l’installation copie d’abord vers `nom.obf.part`, vérifie la taille, puis renomme. Une mise à jour ne remplace que les cartes déjà présentes. Une installation refuse une carte déjà là. Fermez OsmAnd avant le transfert. Le 28 décembre 2026, la mise à jour a fonctionné sur le Fairphone 6.
 
 ## Installation et lancement
 
 Python 3.11 ou plus récent.
 
+Placez-vous dans le dossier du dépôt, pas dans `~` :
+
 ```bash
+git clone https://github.com/matdesbois/OsmAnd-Map-Manager.git
+cd OsmAnd-Map-Manager
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
@@ -73,7 +79,7 @@ osmand-map-manager
 python -m osmand_map_manager
 ```
 
-Au lancement, l’application surveille le Fairphone 6. Au branchement, elle affiche la fenêtre, une notification, l’inventaire MTP et le plan de mise à jour. Après confirmation, elle télécharge les cartes dans `~/.cache/osmand-map-manager/maps/`, les transfère en MTP, vérifie les tailles, puis affiche le bilan.
+Au lancement, l’application surveille le Fairphone 6. Au branchement, elle affiche la fenêtre, une notification, l’inventaire MTP, les mises à jour et les cartes installables. Après confirmation, une barre de progression suit le téléchargement ; le transfert MTP s’affiche en animation d’attente. Les fichiers passent par `~/.cache/osmand-map-manager/maps/`, puis sont copiés en MTP.
 
 Dépendances système pour l’inventaire réel : `gvfs-backends`, règles udev Android. Sur le Fairphone 6 mesuré : USB `18d1:4ee1`, `iProduct` `The Fairphone (Gen. 6)`.
 

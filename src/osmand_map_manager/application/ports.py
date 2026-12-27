@@ -24,7 +24,12 @@ class RemoteCatalog(Protocol):
 class MapDownloader(Protocol):
     """Télécharge un zip OsmAnd, vérifie les tailles, extrait le ``.obf`` local."""
 
-    def download(self, remote: RemoteMap, dest_dir: Path) -> Path:
+    def download(
+        self,
+        remote: RemoteMap,
+        dest_dir: Path,
+        progress: object | None = None,
+    ) -> Path:
         ...
 
 
@@ -60,4 +65,8 @@ class PhoneStorage(Protocol):
 
     def replace_from_path(self, name: str, source: Path) -> None:
         """Remplace un fichier déjà présent à partir d'un ``.obf`` local."""
+        ...
+
+    def install_from_path(self, name: str, source: Path) -> None:
+        """Installe une carte absente à partir d'un ``.obf`` local."""
         ...

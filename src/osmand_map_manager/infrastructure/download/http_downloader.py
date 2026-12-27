@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ssl
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
@@ -40,18 +41,28 @@ class HttpMapDownloader:
         if require_https:
             _ensure_https(download_url)
 
-    def download(self, remote: RemoteMap, dest_dir: Path) -> Path:
+    def download(
+        self,
+        remote: RemoteMap,
+        dest_dir: Path,
+        progress: Callable[[int, int], None] | None = None,
+    ) -> Path:
         dest_dir.mkdir(parents=True, exist_ok=True)
         zip_path = dest_dir / remote.catalog_name
         part_path = dest_dir / f"{remote.catalog_name}.part"
-        self._download_zip(remote, part_path)
+        self._download_zip(remote, part_path, progress)
         part_path.replace(zip_path)
         _verify_container_size(zip_path, remote.container_size)
         obf_path = dest_dir / local_obf_filename(remote.catalog_name)
         _extract_obf(zip_path, obf_path, remote.content_size)
         return obf_path
 
-    def _download_zip(self, remote: RemoteMap, part_path: Path) -> None:
+    def _download_zip(
+        self,
+        remote: RemoteMap,
+        part_path: Path,
+        progress: Callable[[int, int], None] | None,
+    ) -> None:
         url = f"{self._download_url}?{urlencode({'file': remote.catalog_name})}"
         existing = part_path.stat().st_size if part_path.exists() else 0
         headers = {"User-Agent": USER_AGENT}
@@ -72,6 +83,10 @@ class HttpMapDownloader:
                         f"Reprise Range refusée pour {remote.catalog_name} "
                         f"(HTTP {status})."
                     )
+                total = remote.container_size or _content_length(response, existing)
+                received = existing
+                if progress is not None and total:
+                    progress(received, total)
                 mode = "ab" if existing and status == 206 else "wb"
                 with part_path.open(mode) as handle:
                     while True:
@@ -79,6 +94,9 @@ class HttpMapDownloader:
                         if not chunk:
                             break
                         handle.write(chunk)
+                        received += len(chunk)
+                        if progress is not None and total:
+                            progress(received, total)
         except HTTPError as exc:
             raise DownloadError(
                 f"Téléchargement impossible pour {remote.catalog_name} "
@@ -93,6 +111,20 @@ class HttpMapDownloader:
         request = Request(url, headers=headers, method="GET")
         context = ssl.create_default_context() if urlparse(url).scheme == "https" else None
         return urlopen(request, timeout=self._timeout_s, context=context)
+
+
+def _content_length(response: object, existing: int) -> int | None:
+    headers = getattr(response, "headers", None)
+    if headers is None:
+        return None
+    raw = headers.get("Content-Length")
+    if raw is None:
+        return None
+    try:
+        length = int(raw)
+    except ValueError:
+        return None
+    return existing + length if existing else length
 
 
 def _ensure_https(url: str) -> None:

@@ -41,5 +41,10 @@ class InMemoryPhoneStorage:
             raise FileNotFoundError(f"Carte absente du téléphone factice : {name}")
         self.write_file(name, source.read_bytes())
 
+    def install_from_path(self, name: str, source: Path) -> None:
+        if name in self._sizes:
+            raise FileExistsError(f"Carte déjà présente sur le téléphone factice : {name}")
+        self.write_file(name, source.read_bytes())
+
     def read_file(self, name: str) -> bytes:
         return self._files[name]

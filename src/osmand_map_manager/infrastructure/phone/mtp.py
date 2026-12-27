@@ -96,6 +96,44 @@ class MtpPhoneStorage:
             self._remove_quietly(part_name)
             raise
 
+    def install_from_path(self, name: str, source: Path) -> None:
+        if not source.is_file():
+            raise PhoneStorageError(f"Fichier local introuvable : {source}")
+        expected = source.stat().st_size
+        try:
+            self.file_size(name)
+        except (GioError, PhoneStorageError):
+            pass
+        else:
+            raise PhoneStorageError(
+                f"Carte déjà présente, installation refusée : {name}."
+            )
+
+        part_name = f"{name}.part"
+        part_uri = self._child_uri(part_name)
+        dest_uri = self._child_uri(name)
+        try:
+            self._gio.run(["copy", str(source), part_uri])
+            copied = self.file_size(part_name)
+            if copied != expected:
+                raise PhoneStorageError(
+                    f"Copie MTP incomplète pour {name} : {copied} octets au lieu de {expected}."
+                )
+            try:
+                self._gio.run(["move", part_uri, dest_uri])
+            except GioError:
+                self._gio.run(["copy", str(source), dest_uri])
+                self._remove_quietly(part_name)
+            final_size = self.file_size(name)
+            if final_size != expected:
+                raise PhoneStorageError(
+                    f"Taille après installation {final_size} différente de {expected} "
+                    f"pour {name}."
+                )
+        except (GioError, PhoneStorageError):
+            self._remove_quietly(part_name)
+            raise
+
     def _remove_quietly(self, name: str) -> None:
         try:
             self._gio.run(["remove", self._child_uri(name)])

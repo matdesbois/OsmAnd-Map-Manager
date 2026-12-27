@@ -45,4 +45,22 @@ def test_main_window_shows_update_plan(qt_app: QApplication) -> None:
     window.show_scan(ScanResult(phone_present=True, plan=plan))
     assert window.table.rowCount() == 1
     assert window.update_button.isEnabled()
+    window.set_byte_progress(5, 10)
+    assert window.progress_bar.value() == 5
+    window.close()
+
+
+def test_main_window_lists_installable_maps(qt_app: QApplication) -> None:
+    window = MainWindow()
+    plan = UpdatePlan(
+        proposals=(),
+        installable=(
+            RemoteMap("Andorra_europe_2.obf.zip", "Andorra_europe", 99, date="01.12.2026"),
+        ),
+    )
+    window.show_scan(ScanResult(phone_present=True, plan=plan))
+    assert window.install_table.rowCount() == 1
+    window.install_table.selectRow(0)
+    assert window.install_button.isEnabled()
+    assert window.selected_installs()[0].key == "Andorra_europe"
     window.close()

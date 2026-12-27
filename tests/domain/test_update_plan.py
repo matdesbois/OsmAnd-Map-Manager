@@ -36,7 +36,7 @@ def test_different_size_proposes_update_even_if_dates_exist() -> None:
     assert plan.updates[0].remote.content_size == 717_173_842
 
 
-def test_catalog_maps_absent_from_phone_are_not_proposed() -> None:
+def test_catalog_maps_absent_from_phone_are_listed_as_installable() -> None:
     plan = plan_updates(
         [_local("World_basemap_mini", 72_773_393)],
         [
@@ -47,6 +47,7 @@ def test_catalog_maps_absent_from_phone_are_not_proposed() -> None:
     keys = {item.local.key for item in plan.proposals}
     assert keys == {"World_basemap_mini"}
     assert plan.updates == ()
+    assert [item.key for item in plan.installable] == ["Andorra_europe"]
 
 
 def test_local_map_missing_from_catalog_is_unmatched() -> None:
