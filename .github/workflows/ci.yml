@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installer les dépendances de test
+        run: pip install pytest
+      - name: Lancer les tests sans réseau OsmAnd
+        run: PYTHONPATH=src pytest
+        env:
+          # Les tests de ce squelette n'ouvrent aucune connexion vers download.osmand.net.
+          OSMAND_MAP_MANAGER_OFFLINE: "1"
