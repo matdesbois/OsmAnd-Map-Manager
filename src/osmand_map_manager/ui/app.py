@@ -220,14 +220,14 @@ class MapManagerApp(QObject):
         if report.ok:
             names = ", ".join(report.updated)
             self._window.show_progress(
-                f"Mise à jour terminée : {names}. Relancez OsmAnd pour charger les cartes."
+                f"Opération terminée : {names}. Relancez OsmAnd pour charger les cartes."
             )
             self.refresh()
             return
         updated = ", ".join(report.updated) if report.updated else "aucune"
         failed = ", ".join(report.failed) if report.failed else "aucune"
         self._window.show_progress(
-            f"Mise à jour interrompue. Réussies : {updated}. Échec : {failed}. "
+            f"Opération interrompue. Réussies : {updated}. Échec : {failed}. "
             f"{report.error or ''}".strip()
         )
 
