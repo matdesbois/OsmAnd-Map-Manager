@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from osmand_map_manager.domain.maps import RemoteMap
@@ -17,6 +18,13 @@ class RemoteCatalog(Protocol):
     """Liste des cartes standard publiées par OsmAnd."""
 
     def list_standard_maps(self) -> Sequence[RemoteMap]:
+        ...
+
+
+class MapDownloader(Protocol):
+    """Télécharge un zip OsmAnd, vérifie les tailles, extrait le ``.obf`` local."""
+
+    def download(self, remote: RemoteMap, dest_dir: Path) -> Path:
         ...
 
 

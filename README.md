@@ -12,7 +12,7 @@ Périmètre retenu pour la v1 :
 - au branchement : **fenêtre et icône de notification** ;
 - licence **MIT**.
 
-Ce dépôt contient pour l’instant le **premier squelette** : domaine, ports, parseur `get_indexes`, fake téléphone, UI minimale et tests. Aucune carte n’est téléchargée. Aucune écriture réelle n’est faite sur le téléphone.
+Le dépôt contient le squelette (domaine, ports, parseur `get_indexes`, fake téléphone, UI minimale) et le **téléchargeur HTTPS**. Les tests n’appellent pas le serveur OsmAnd. Aucune écriture réelle n’est faite sur le téléphone.
 
 ## Pourquoi cet outil
 
@@ -29,12 +29,12 @@ Le code est organisé en couches. Le domaine ne connaît ni Qt, ni USB, ni HTTP.
 ```text
 UI PySide6  →  application  →  domaine
                     ↑
-            infrastructure (parseur XML, fake téléphone)
+            infrastructure (parseur XML, téléchargeur HTTPS, fake téléphone)
 ```
 
 - **`domain`** : normalisation des noms OsmAnd et règle de mise à jour.
-- **`application`** : ports `RemoteCatalog` et `PhoneStorage`, cas d’usage « proposer les mises à jour ».
-- **`infrastructure`** : parseur `get_indexes` et `PhoneStorage` en mémoire.
+- **`application`** : ports `RemoteCatalog`, `MapDownloader` et `PhoneStorage`, cas d’usage « proposer les mises à jour ».
+- **`infrastructure`** : parseur `get_indexes`, téléchargeur HTTPS et `PhoneStorage` en mémoire.
 - **`ui`** : fenêtre PySide6 minimale qui démarre, sans détection USB réelle.
 
 ### Noms de fichiers
@@ -47,7 +47,11 @@ Cartes observées sur le Fairphone 6 le 27 décembre 2026 : `World_basemap_mini.
 
 Seules les cartes **déjà présentes** sont considérées. Une carte est proposée à la mise à jour lorsque la **taille locale** diffère du champ catalogue **`contentSize`** (taille exacte du `.obf` extrait). La date du fichier (`mtime`) seule ne suffit pas : une copie MTP peut modifier la date sans garantir que les octets correspondent à la version publiée.
 
-Le remplacement d’un gros `.obf` par MTP n’est pas encore testé : ce squelette ne l’implémente pas.
+### Téléchargement
+
+Le zip est récupéré en HTTPS (`https://download.osmand.net/download?file=…`), en suivant les redirections vers le miroir. Un fichier `.part` permet la reprise `Range`. La taille du zip est comparée à `containerSize`, puis le `.obf` extrait à `contentSize`. Le fichier produit porte le nom local sans `_2`, par exemple `Andorra_europe.obf`. `Last-Modified` HTTP n’est pas utilisé comme date de carte.
+
+Le remplacement d’un gros `.obf` par MTP n’est pas encore testé : le transfert réel n’est pas encore implémenté.
 
 ## Installation et lancement
 
@@ -73,14 +77,14 @@ Dépendances système prévues pour les étapes suivantes (pas nécessaires pour
 
 ## Tests
 
-Les tests n’appellent pas `download.osmand.net`. Ils s’appuient sur une fixture XML réduite et sur un téléphone factice en mémoire.
+Les tests n’appellent pas `download.osmand.net`. Ils s’appuient sur une fixture XML réduite, un téléphone factice en mémoire et un serveur HTTP local qui imite redirection, zip et reprise `Range`.
 
 ```bash
 pip install -e ".[dev]"
 pytest
 ```
 
-PySide6 n’est pas requis pour lancer `pytest` : les tests couvrent le domaine et le parseur. L’interface se lance après installation du paquet.
+PySide6 n’est pas requis pour lancer `pytest` : les tests couvrent le domaine, le parseur et le téléchargeur. L’interface se lance après installation du paquet.
 
 La CI GitHub Actions exécute la même commande `pytest`, sans réseau OsmAnd.
 
