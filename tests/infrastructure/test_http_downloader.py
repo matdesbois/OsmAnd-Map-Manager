@@ -99,10 +99,17 @@ def test_download_follows_redirect_extracts_obf_without_version_suffix(
 ) -> None:
     zip_payload = _MirrorHandler.zip_payload
     downloader = HttpMapDownloader(mirror_server, require_https=False)
-    obf_path = downloader.download(_remote(zip_payload), tmp_path)
+    seen: list[tuple[int, int]] = []
+    obf_path = downloader.download(
+        _remote(zip_payload),
+        tmp_path,
+        progress=lambda received, total: seen.append((received, total)),
+    )
     assert obf_path.name == "Andorra_europe.obf"
     assert obf_path.read_bytes() == MAP_BYTES
     assert (tmp_path / CATALOG_NAME).stat().st_size == len(zip_payload)
+    assert seen
+    assert seen[-1] == (len(zip_payload), len(zip_payload))
 
 
 def test_download_resumes_partial_file_with_range(

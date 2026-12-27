@@ -9,9 +9,13 @@ from PySide6.QtCore import QObject, QThread, QTimer, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
-from osmand_map_manager.application.apply_updates import UpdateReport, apply_updates
+from osmand_map_manager.application.apply_updates import (
+    UpdateReport,
+    apply_installs,
+    apply_updates,
+)
 from osmand_map_manager.application.scan_phone import ScanResult, scan_phone
-from osmand_map_manager.domain.maps import UpdatePlan
+from osmand_map_manager.domain.maps import RemoteMap, UpdatePlan
 from osmand_map_manager.infrastructure.catalog.http_catalog import HttpRemoteCatalog
 from osmand_map_manager.infrastructure.download.http_downloader import HttpMapDownloader
 from osmand_map_manager.infrastructure.phone.gio import SubprocessGioClient
@@ -41,22 +45,42 @@ class ScanWorker(QObject):
 
 class UpdateWorker(QObject):
     progress = Signal(str)
+    bytes_progress = Signal(int, int)
     finished = Signal(object)
 
-    def __init__(self, plan: UpdatePlan) -> None:
+    def __init__(
+        self,
+        plan: UpdatePlan | None = None,
+        installs: tuple[RemoteMap, ...] = (),
+    ) -> None:
         super().__init__()
         self._plan = plan
+        self._installs = installs
 
     def run(self) -> None:
         try:
             phone = MtpPhoneStorage.connect(SubprocessGioClient())
-            report = apply_updates(
-                self._plan,
-                HttpMapDownloader(),
-                phone,
-                CACHE_DIR / "maps",
-                progress=self.progress.emit,
-            )
+            downloader = HttpMapDownloader()
+            dest = CACHE_DIR / "maps"
+            if self._installs:
+                report = apply_installs(
+                    self._installs,
+                    downloader,
+                    phone,
+                    dest,
+                    progress=self.progress.emit,
+                    byte_progress=self.bytes_progress.emit,
+                )
+            else:
+                assert self._plan is not None
+                report = apply_updates(
+                    self._plan,
+                    downloader,
+                    phone,
+                    dest,
+                    progress=self.progress.emit,
+                    byte_progress=self.bytes_progress.emit,
+                )
         except Exception as exc:
             self.finished.emit(
                 UpdateReport(updated=(), failed=(), error=str(exc))
@@ -91,6 +115,7 @@ class MapManagerApp(QObject):
 
         self._window.refresh_button.clicked.connect(self.refresh)
         self._window.update_button.clicked.connect(self.confirm_update)
+        self._window.install_button.clicked.connect(self.confirm_install)
 
         self._timer = QTimer(self)
         self._timer.setInterval(2000)
@@ -102,7 +127,7 @@ class MapManagerApp(QObject):
     def refresh(self) -> None:
         if self._scan_thread is not None and self._scan_thread.isRunning():
             return
-        self._window.show_progress("Lecture du Fairphone et du catalogue…")
+        self._window.set_busy("Lecture du Fairphone et du catalogue…")
         thread = QThread(self)
         worker = ScanWorker(self._catalog)
         worker.moveToThread(thread)
@@ -131,14 +156,39 @@ class MapManagerApp(QObject):
             return
         self._start_update(plan)
 
+    def confirm_install(self) -> None:
+        remotes = self._window.selected_installs()
+        if not remotes:
+            return
+        names = "\n".join(remote.key + ".obf" for remote in remotes)
+        answer = QMessageBox.question(
+            self._window,
+            "Confirmer l'installation",
+            "Télécharger puis installer ces cartes sur le Fairphone ?\n"
+            "Fermez OsmAnd avant de continuer.\n\n"
+            f"{names}",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._start_worker(installs=remotes)
+
     def _start_update(self, plan: UpdatePlan) -> None:
+        self._start_worker(plan=plan)
+
+    def _start_worker(
+        self,
+        plan: UpdatePlan | None = None,
+        installs: tuple[RemoteMap, ...] = (),
+    ) -> None:
         if self._download_thread is not None and self._download_thread.isRunning():
             return
+        self._window.set_busy("Préparation du transfert…")
         thread = QThread(self)
-        worker = UpdateWorker(plan)
+        worker = UpdateWorker(plan=plan, installs=installs)
         worker.moveToThread(thread)
         thread.started.connect(worker.run)
         worker.progress.connect(self._window.show_progress)
+        worker.bytes_progress.connect(self._window.set_byte_progress)
         worker.finished.connect(self._on_update_finished)
         worker.finished.connect(thread.quit)
         worker.finished.connect(worker.deleteLater)
@@ -148,6 +198,7 @@ class MapManagerApp(QObject):
         thread.start()
 
     def _on_scan_finished(self, result: ScanResult) -> None:
+        self._window.hide_progress()
         self._window.show_scan(result)
         if result.phone_present and not self._phone_was_present:
             self._window.show()
@@ -165,17 +216,18 @@ class MapManagerApp(QObject):
         self._phone_was_present = result.phone_present
 
     def _on_update_finished(self, report: UpdateReport) -> None:
+        self._window.hide_progress()
         if report.ok:
             names = ", ".join(report.updated)
             self._window.show_progress(
-                f"Mise à jour terminée : {names}. Relancez OsmAnd pour charger les cartes."
+                f"Opération terminée : {names}. Relancez OsmAnd pour charger les cartes."
             )
             self.refresh()
             return
         updated = ", ".join(report.updated) if report.updated else "aucune"
         failed = ", ".join(report.failed) if report.failed else "aucune"
         self._window.show_progress(
-            f"Mise à jour interrompue. Réussies : {updated}. Échec : {failed}. "
+            f"Opération interrompue. Réussies : {updated}. Échec : {failed}. "
             f"{report.error or ''}".strip()
         )
 

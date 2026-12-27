@@ -47,6 +47,7 @@ class UpdatePlan:
     """Cartes déjà présentes, classées selon la taille locale vs contentSize."""
 
     proposals: tuple[UpdateProposal, ...]
+    installable: tuple[RemoteMap, ...] = ()
 
     @property
     def updates(self) -> tuple[UpdateProposal, ...]:

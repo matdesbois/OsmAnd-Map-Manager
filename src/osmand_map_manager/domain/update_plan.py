@@ -19,9 +19,10 @@ def plan_updates(
     ``size_bytes`` diffère de ``contentSize``.
 
     La date fichier n'entre pas dans la décision. Les cartes du catalogue
-    absentes du téléphone ne sont pas proposées à l'installation.
+    absentes du téléphone sont listées à part, pour une installation explicite.
     """
     remote_by_key = {remote.key: remote for remote in catalog}
+    local_keys = {local.key for local in local_maps}
     proposals: list[UpdateProposal] = []
 
     for local in local_maps:
@@ -34,4 +35,7 @@ def plan_updates(
             status = MapStatus.UP_TO_DATE
         proposals.append(UpdateProposal(local=local, remote=remote, status=status))
 
-    return UpdatePlan(proposals=tuple(proposals))
+    installable = tuple(
+        remote for remote in catalog if remote.key not in local_keys
+    )
+    return UpdatePlan(proposals=tuple(proposals), installable=installable)

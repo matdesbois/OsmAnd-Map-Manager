@@ -100,6 +100,25 @@ def test_mtp_replace_falls_back_when_move_fails(tmp_path: Path) -> None:
     assert gio.files["France_normandy_europe.obf"] == len(b"fallback-bytes")
 
 
+def test_mtp_install_from_path_adds_missing_map(tmp_path: Path) -> None:
+    gio = FakeGio()
+    phone = MtpPhoneStorage.connect(gio)
+    source = tmp_path / "Andorra_europe.obf"
+    source.write_bytes(b"andorra-bytes")
+    phone.install_from_path("Andorra_europe.obf", source)
+    assert gio.files["Andorra_europe.obf"] == len(b"andorra-bytes")
+    assert "Andorra_europe.obf.part" not in gio.files
+    assert gio.files["France_normandy_europe.obf"] == 483_073_560
+
+
+def test_mtp_install_refuses_existing_map(tmp_path: Path) -> None:
+    phone = MtpPhoneStorage.connect(FakeGio())
+    source = tmp_path / "France_normandy_europe.obf"
+    source.write_bytes(b"nope")
+    with pytest.raises(PhoneStorageError, match="déjà présente"):
+        phone.install_from_path("France_normandy_europe.obf", source)
+
+
 def test_mtp_replace_refuses_missing_map(tmp_path: Path) -> None:
     phone = MtpPhoneStorage.connect(FakeGio())
     source = tmp_path / "Andorra_europe.obf"
