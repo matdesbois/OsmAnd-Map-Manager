@@ -12,7 +12,7 @@ Périmètre retenu pour la v1 :
 - au branchement : **fenêtre et icône de notification** ;
 - licence **MIT**.
 
-Le dépôt contient le squelette (domaine, ports, parseur `get_indexes`, fake téléphone, UI minimale), le **téléchargeur HTTPS** et un **adaptateur MTP en lecture**. Les tests n’appellent pas le serveur OsmAnd et n’exigent pas de téléphone. Aucune écriture réelle n’est faite sur le téléphone.
+Le dépôt contient le squelette, le téléchargeur HTTPS, l’adaptateur MTP en lecture et une **UI PySide6** branchée : fenêtre, notification, liste des cartes, confirmation. Les tests n’appellent pas le serveur OsmAnd et n’exigent pas de téléphone. Aucune écriture réelle n’est faite sur le téléphone.
 
 ## Pourquoi cet outil
 
@@ -35,7 +35,7 @@ UI PySide6  →  application  →  domaine
 - **`domain`** : normalisation des noms OsmAnd et règle de mise à jour.
 - **`application`** : ports `RemoteCatalog`, `MapDownloader`, `DeviceWatcher` et `PhoneStorage`, cas d’usage « proposer les mises à jour ».
 - **`infrastructure`** : parseur `get_indexes`, téléchargeur HTTPS, détection sysfs Fairphone 6, inventaire MTP via `gio`, et `PhoneStorage` en mémoire.
-- **`ui`** : fenêtre PySide6 minimale qui démarre. L’inventaire MTP n’est pas encore branché à l’interface.
+- **`ui`** : fenêtre PySide6, icône de notification, détection du Fairphone 6, liste des cartes et confirmation avant téléchargement dans le cache local.
 
 ### Noms de fichiers
 
@@ -73,7 +73,7 @@ osmand-map-manager
 python -m osmand_map_manager
 ```
 
-La fenêtre s’ouvre encore sans inventaire automatique. L’adaptateur MTP peut être utilisé dès que le Fairphone est déverrouillé, en transfert de fichiers, avec `gvfs-backends` installé.
+Au lancement, l’application surveille le Fairphone 6. Au branchement, elle affiche la fenêtre, une notification, l’inventaire MTP et le plan de mise à jour. Le bouton de téléchargement demande confirmation et enregistre les `.obf` dans `~/.cache/osmand-map-manager/maps/`. Rien n’est écrit sur le téléphone.
 
 Dépendances système pour l’inventaire réel : `gvfs-backends`, règles udev Android. Sur le Fairphone 6 mesuré : USB `18d1:4ee1`, `iProduct` `The Fairphone (Gen. 6)`.
 
@@ -86,7 +86,7 @@ pip install -e ".[dev]"
 pytest
 ```
 
-PySide6 n’est pas requis pour lancer `pytest` : les tests couvrent le domaine, le parseur, le téléchargeur, la détection USB et l’inventaire MTP simulé. L’interface se lance après installation du paquet.
+Les tests hors UI n’exigent pas PySide6. Le test de fenêtre s’exécute si PySide6 est installé. L’interface se lance après installation du paquet.
 
 La CI GitHub Actions exécute la même commande `pytest`, sans réseau OsmAnd.
 

@@ -17,5 +17,6 @@ jobs:
       - name: Lancer les tests sans réseau OsmAnd
         run: PYTHONPATH=src pytest
         env:
-          # Les tests de ce squelette n'ouvrent aucune connexion vers download.osmand.net.
+          # Les tests n'ouvrent aucune connexion vers download.osmand.net.
           OSMAND_MAP_MANAGER_OFFLINE: "1"
+          QT_QPA_PLATFORM: offscreen
