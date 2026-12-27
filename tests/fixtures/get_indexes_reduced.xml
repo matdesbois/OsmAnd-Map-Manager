@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fixture réduite, inspirée de get_indexes. Aucun appel réseau. -->
+<osmand_regions mapversion="1" gentime="0.3" timestamp="27.12.2026 22:32:56">
+  <region type="map" date="01.12.2026" size="5.5" targetsize="9.4"
+          containerSize="5718610" contentSize="9900991"
+          description="Map, Roads, POI, Transport, Address data for Andorra europe"
+          free="false" name="Andorra_europe_2.obf.zip" timestamp="1796083200000"/>
+  <region type="map" date="01.12.2026" size="367.5" targetsize="684.0"
+          containerSize="385379076" contentSize="717173842"
+          description="Map data for France ile-de-france europe"
+          free="false" name="France_ile-de-france_europe_2.obf.zip" timestamp="1796083200000"/>
+  <region type="map" date="01.12.2026" size="294.5" targetsize="509.2"
+          containerSize="308838205" contentSize="533919001"
+          description="Map data for France normandy europe"
+          free="false" name="France_normandy_europe_2.obf.zip" timestamp="1796083200000"/>
+  <region type="map" date="30.09.2026" size="38.4" targetsize="69.4"
+          containerSize="40301077" contentSize="72773393"
+          description="World basemap mini"
+          free="true" name="World_basemap_mini_2.obf.zip" timestamp="1790754048000"/>
+  <region type="voice" date="01.12.2026" size="1.0" name="en-us.voice.zip"/>
+  <region type="map" date="01.12.2026" size="0.1"
+          containerSize="100" contentSize="200"
+          name="World_altitude_correction_WW15MGH.extra.zip"/>
+  <road_region type="map" date="01.12.2026" size="2.1"
+               containerSize="1000" contentSize="2000"
+               name="Andorra_europe_2.road.obf.zip"/>
+  <wiki type="map" date="01.12.2026" size="3.0"
+        containerSize="3000" contentSize="4000"
+        name="Andorra_europe_2.wiki.obf.zip"/>
+  <deleted_map name="France_provence-alpes-cote-d-azur_europe_2.obf.zip"/>
+</osmand_regions>
