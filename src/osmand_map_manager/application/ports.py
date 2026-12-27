@@ -44,7 +44,7 @@ class DeviceWatcher(Protocol):
 
 
 class PhoneStorage(Protocol):
-    """Inventaire (et plus tard écriture) des fichiers OsmAnd sur le téléphone.
+    """Inventaire et remplacement des fichiers OsmAnd sur le téléphone.
 
     L'adaptateur v1 est MTP. Le fake mémoire sert aux tests.
     """
@@ -56,5 +56,8 @@ class PhoneStorage(Protocol):
         ...
 
     def write_file(self, name: str, data: bytes) -> None:
-        """Le fake écrit en mémoire. L'adaptateur MTP refuse encore l'écriture."""
+        ...
+
+    def replace_from_path(self, name: str, source: Path) -> None:
+        """Remplace un fichier déjà présent à partir d'un ``.obf`` local."""
         ...

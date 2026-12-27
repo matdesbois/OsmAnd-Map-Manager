@@ -1,12 +1,9 @@
-"""Adaptateur MTP en lecture seule via gio / gvfs.
-
-Le remplacement d'un gros ``.obf`` n'est pas encore testé : ``write_file``
-refuse toute écriture sur le téléphone.
-"""
+"""Adaptateur MTP via gio / gvfs : inventaire et remplacement de cartes."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from pathlib import Path
 from urllib.parse import quote
 
 from osmand_map_manager.application.ports import StoredFile
@@ -56,9 +53,54 @@ class MtpPhoneStorage:
 
     def write_file(self, name: str, data: bytes) -> None:
         raise PhoneStorageError(
-            "L'écriture MTP n'est pas encore activée : le remplacement d'un "
-            f"gros .obf n'a pas été testé ({name}, {len(data)} octets)."
+            "L'écriture MTP d'octets en mémoire est refusée. "
+            f"Utilisez replace_from_path pour un fichier local ({name}, {len(data)} octets)."
         )
+
+    def replace_from_path(self, name: str, source: Path) -> None:
+        if not source.is_file():
+            raise PhoneStorageError(f"Fichier local introuvable : {source}")
+        expected = source.stat().st_size
+        try:
+            current = self.file_size(name)
+        except (GioError, PhoneStorageError) as exc:
+            raise PhoneStorageError(
+                f"Carte absente du téléphone, remplacement refusé : {name}."
+            ) from exc
+        if current < 0:
+            raise PhoneStorageError(f"Taille MTP invalide pour {name}.")
+
+        part_name = f"{name}.part"
+        part_uri = self._child_uri(part_name)
+        dest_uri = self._child_uri(name)
+        try:
+            self._gio.run(["copy", str(source), part_uri])
+            copied = self.file_size(part_name)
+            if copied != expected:
+                raise PhoneStorageError(
+                    f"Copie MTP incomplète pour {name} : {copied} octets au lieu de {expected}."
+                )
+            self._gio.run(["remove", dest_uri])
+            try:
+                self._gio.run(["move", part_uri, dest_uri])
+            except GioError:
+                self._gio.run(["copy", str(source), dest_uri])
+                self._remove_quietly(part_name)
+            final_size = self.file_size(name)
+            if final_size != expected:
+                raise PhoneStorageError(
+                    f"Taille après remplacement {final_size} différente de {expected} "
+                    f"pour {name}."
+                )
+        except (GioError, PhoneStorageError):
+            self._remove_quietly(part_name)
+            raise
+
+    def _remove_quietly(self, name: str) -> None:
+        try:
+            self._gio.run(["remove", self._child_uri(name)])
+        except GioError:
+            return
 
     def _require_uri(self) -> str:
         if not self._files_uri:

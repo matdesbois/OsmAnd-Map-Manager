@@ -1,6 +1,7 @@
 """Fake PhoneStorage en mémoire. Aucune écriture sur un téléphone réel."""
 
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 from osmand_map_manager.application.ports import StoredFile
 
@@ -34,6 +35,11 @@ class InMemoryPhoneStorage:
     def write_file(self, name: str, data: bytes) -> None:
         self._files[name] = data
         self._sizes[name] = len(data)
+
+    def replace_from_path(self, name: str, source: Path) -> None:
+        if name not in self._sizes:
+            raise FileNotFoundError(f"Carte absente du téléphone factice : {name}")
+        self.write_file(name, source.read_bytes())
 
     def read_file(self, name: str) -> bytes:
         return self._files[name]
