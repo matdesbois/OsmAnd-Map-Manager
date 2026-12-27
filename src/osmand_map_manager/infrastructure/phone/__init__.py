@@ -1,4 +1,4 @@
-"""Stockage téléphone : fake mémoire et adaptateur MTP en lecture."""
+"""Stockage téléphone : fake mémoire et adaptateur MTP."""
 
 from osmand_map_manager.infrastructure.phone.memory import InMemoryPhoneStorage
 from osmand_map_manager.infrastructure.phone.mtp import MtpPhoneStorage, PhoneStorageError

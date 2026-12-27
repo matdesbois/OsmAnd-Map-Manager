@@ -48,7 +48,7 @@ class MainWindow(QMainWindow):
 
         self.refresh_button = QPushButton("Actualiser")
         self.refresh_button.setObjectName("refreshButton")
-        self.update_button = QPushButton("Télécharger les mises à jour")
+        self.update_button = QPushButton("Mettre à jour les cartes")
         self.update_button.setObjectName("updateButton")
         self.update_button.setEnabled(False)
 
@@ -82,7 +82,7 @@ class MainWindow(QMainWindow):
         if updates:
             self.status_label.setText(
                 f"{updates} carte(s) à mettre à jour. "
-                "Le transfert vers le téléphone n'est pas encore activé."
+                "Fermez OsmAnd avant de confirmer le remplacement."
             )
         else:
             self.status_label.setText("Les cartes déjà présentes sont à jour.")

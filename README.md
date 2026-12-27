@@ -12,7 +12,7 @@ Périmètre retenu pour la v1 :
 - au branchement : **fenêtre et icône de notification** ;
 - licence **MIT**.
 
-Le dépôt contient le squelette, le téléchargeur HTTPS, l’adaptateur MTP en lecture et une **UI PySide6** branchée : fenêtre, notification, liste des cartes, confirmation. Les tests n’appellent pas le serveur OsmAnd et n’exigent pas de téléphone. Aucune écriture réelle n’est faite sur le téléphone.
+Le dépôt contient le squelette, le téléchargeur HTTPS, l’adaptateur MTP, une **UI PySide6** et l’orchestration : détection, proposition, téléchargement, remplacement des cartes déjà présentes, bilan. Les tests n’appellent pas le serveur OsmAnd et n’exigent pas de téléphone. Le remplacement d’un gros `.obf` en MTP réel n’a pas encore été mesuré sur le Fairphone 6.
 
 ## Pourquoi cet outil
 
@@ -33,9 +33,9 @@ UI PySide6  →  application  →  domaine
 ```
 
 - **`domain`** : normalisation des noms OsmAnd et règle de mise à jour.
-- **`application`** : ports `RemoteCatalog`, `MapDownloader`, `DeviceWatcher` et `PhoneStorage`, cas d’usage « proposer les mises à jour ».
-- **`infrastructure`** : parseur `get_indexes`, téléchargeur HTTPS, détection sysfs Fairphone 6, inventaire MTP via `gio`, et `PhoneStorage` en mémoire.
-- **`ui`** : fenêtre PySide6, icône de notification, détection du Fairphone 6, liste des cartes et confirmation avant téléchargement dans le cache local.
+- **`application`** : ports `RemoteCatalog`, `MapDownloader`, `DeviceWatcher` et `PhoneStorage`, cas d’usage « proposer les mises à jour » et « appliquer les mises à jour ».
+- **`infrastructure`** : parseur `get_indexes`, téléchargeur HTTPS, détection sysfs Fairphone 6, inventaire et remplacement MTP via `gio`, et `PhoneStorage` en mémoire.
+- **`ui`** : fenêtre PySide6, icône de notification, détection du Fairphone 6, liste des cartes, confirmation, progression et bilan.
 
 ### Noms de fichiers
 
@@ -53,7 +53,7 @@ Le zip est récupéré en HTTPS (`https://download.osmand.net/download?file=…`
 
 ### Téléphone MTP
 
-Le Fairphone 6 est reconnu par USB `18d1:4ee1` (ou `4ee2`) **et** la chaîne produit `The Fairphone (Gen. 6)`. Le VID/PID seul ne suffit pas. L’inventaire lit `Android/data/net.osmand/files/` via `gio` / `gvfs`, à partir de l’URI MTP réellement montée, pas seulement `mtp://[usb:bus,dev]/`. `gvfs-backends` est requis. L’écriture MTP reste désactivée tant que le remplacement d’un gros `.obf` n’a pas été testé.
+Le Fairphone 6 est reconnu par USB `18d1:4ee1` (ou `4ee2`) **et** la chaîne produit `The Fairphone (Gen. 6)`. Le VID/PID seul ne suffit pas. L’inventaire lit `Android/data/net.osmand/files/` via `gio` / `gvfs`, à partir de l’URI MTP réellement montée, pas seulement `mtp://[usb:bus,dev]/`. `gvfs-backends` est requis. Le remplacement copie d’abord vers `nom.obf.part`, vérifie la taille, retire l’ancien fichier, puis renomme. Seules les cartes déjà présentes sont remplacées. Fermez OsmAnd avant le transfert.
 
 ## Installation et lancement
 
@@ -73,7 +73,7 @@ osmand-map-manager
 python -m osmand_map_manager
 ```
 
-Au lancement, l’application surveille le Fairphone 6. Au branchement, elle affiche la fenêtre, une notification, l’inventaire MTP et le plan de mise à jour. Le bouton de téléchargement demande confirmation et enregistre les `.obf` dans `~/.cache/osmand-map-manager/maps/`. Rien n’est écrit sur le téléphone.
+Au lancement, l’application surveille le Fairphone 6. Au branchement, elle affiche la fenêtre, une notification, l’inventaire MTP et le plan de mise à jour. Après confirmation, elle télécharge les cartes dans `~/.cache/osmand-map-manager/maps/`, les transfère en MTP, vérifie les tailles, puis affiche le bilan.
 
 Dépendances système pour l’inventaire réel : `gvfs-backends`, règles udev Android. Sur le Fairphone 6 mesuré : USB `18d1:4ee1`, `iProduct` `The Fairphone (Gen. 6)`.
 

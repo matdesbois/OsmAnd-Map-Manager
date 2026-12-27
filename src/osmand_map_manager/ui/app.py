@@ -9,6 +9,7 @@ from PySide6.QtCore import QObject, QThread, QTimer, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
+from osmand_map_manager.application.apply_updates import UpdateReport, apply_updates
 from osmand_map_manager.application.scan_phone import ScanResult, scan_phone
 from osmand_map_manager.domain.maps import UpdatePlan
 from osmand_map_manager.infrastructure.catalog.http_catalog import HttpRemoteCatalog
@@ -38,34 +39,30 @@ class ScanWorker(QObject):
         self.finished.emit(result)
 
 
-class DownloadWorker(QObject):
+class UpdateWorker(QObject):
     progress = Signal(str)
-    finished = Signal(str)
+    finished = Signal(object)
 
     def __init__(self, plan: UpdatePlan) -> None:
         super().__init__()
         self._plan = plan
 
     def run(self) -> None:
-        downloader = HttpMapDownloader()
-        dest = CACHE_DIR / "maps"
         try:
-            for index, proposal in enumerate(self._plan.updates, start=1):
-                remote = proposal.remote
-                if remote is None:
-                    continue
-                self.progress.emit(
-                    f"Téléchargement {index}/{len(self._plan.updates)} : {remote.catalog_name}"
-                )
-                downloader.download(remote, dest)
+            phone = MtpPhoneStorage.connect(SubprocessGioClient())
+            report = apply_updates(
+                self._plan,
+                HttpMapDownloader(),
+                phone,
+                CACHE_DIR / "maps",
+                progress=self.progress.emit,
+            )
         except Exception as exc:
-            self.finished.emit(str(exc))
+            self.finished.emit(
+                UpdateReport(updated=(), failed=(), error=str(exc))
+            )
             return
-        self.finished.emit(
-            "Téléchargement terminé dans le cache local. "
-            "Le transfert vers le téléphone n'est pas encore activé. "
-            "Fermez OsmAnd avant un futur remplacement de carte."
-        )
+        self.finished.emit(report)
 
 
 class MapManagerApp(QObject):
@@ -93,7 +90,7 @@ class MapManagerApp(QObject):
         self._tray.show()
 
         self._window.refresh_button.clicked.connect(self.refresh)
-        self._window.update_button.clicked.connect(self.confirm_download)
+        self._window.update_button.clicked.connect(self.confirm_update)
 
         self._timer = QTimer(self)
         self._timer.setInterval(2000)
@@ -118,31 +115,31 @@ class MapManagerApp(QObject):
         self._scan_worker = worker
         thread.start()
 
-    def confirm_download(self) -> None:
+    def confirm_update(self) -> None:
         plan = self._window.plan
         if plan is None or not plan.updates:
             return
         names = "\n".join(item.local.filename for item in plan.updates)
         answer = QMessageBox.question(
             self._window,
-            "Confirmer le téléchargement",
-            "Télécharger ces cartes dans le cache local ?\n"
-            "Rien ne sera écrit sur le téléphone.\n\n"
+            "Confirmer la mise à jour",
+            "Télécharger puis remplacer ces cartes sur le Fairphone ?\n"
+            "Fermez OsmAnd avant de continuer. Les autres fichiers ne seront pas touchés.\n\n"
             f"{names}",
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        self._start_download(plan)
+        self._start_update(plan)
 
-    def _start_download(self, plan: UpdatePlan) -> None:
+    def _start_update(self, plan: UpdatePlan) -> None:
         if self._download_thread is not None and self._download_thread.isRunning():
             return
         thread = QThread(self)
-        worker = DownloadWorker(plan)
+        worker = UpdateWorker(plan)
         worker.moveToThread(thread)
         thread.started.connect(worker.run)
         worker.progress.connect(self._window.show_progress)
-        worker.finished.connect(self._on_download_finished)
+        worker.finished.connect(self._on_update_finished)
         worker.finished.connect(thread.quit)
         worker.finished.connect(worker.deleteLater)
         thread.finished.connect(thread.deleteLater)
@@ -167,8 +164,20 @@ class MapManagerApp(QObject):
             self._tray.showMessage("OsmAnd Map Manager", message)
         self._phone_was_present = result.phone_present
 
-    def _on_download_finished(self, message: str) -> None:
-        self._window.show_progress(message)
+    def _on_update_finished(self, report: UpdateReport) -> None:
+        if report.ok:
+            names = ", ".join(report.updated)
+            self._window.show_progress(
+                f"Mise à jour terminée : {names}. Relancez OsmAnd pour charger les cartes."
+            )
+            self.refresh()
+            return
+        updated = ", ".join(report.updated) if report.updated else "aucune"
+        failed = ", ".join(report.failed) if report.failed else "aucune"
+        self._window.show_progress(
+            f"Mise à jour interrompue. Réussies : {updated}. Échec : {failed}. "
+            f"{report.error or ''}".strip()
+        )
 
     def _poll_phone(self) -> None:
         present = SysfsDeviceWatcher().find_fairphone() is not None
