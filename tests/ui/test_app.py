@@ -11,8 +11,10 @@ from PySide6.QtCore import QThread
 from PySide6.QtWidgets import QApplication
 
 from osmand_map_manager.application.apply_updates import UpdateReport
-from osmand_map_manager.domain.maps import RemoteMap
-from osmand_map_manager.ui.app import MapManagerApp
+from osmand_map_manager.application.ports import UsbDevice
+from osmand_map_manager.application.scan_phone import ScanResult
+from osmand_map_manager.domain.maps import RemoteMap, UpdatePlan
+from osmand_map_manager.ui.app import MapManagerApp, thread_is_running
 
 
 @pytest.fixture(scope="module")
@@ -45,13 +47,21 @@ def _shutdown(manager: MapManagerApp, qt_app: QApplication) -> None:
 def test_second_refresh_after_scan_finishes(qt_app: QApplication) -> None:
     manager = MapManagerApp(qt_app)
     try:
-        _wait_until(qt_app, lambda: not manager._scan_busy)
+        _wait_until(
+            qt_app,
+            lambda: not manager._scan_busy
+            and not thread_is_running(manager._scan_thread),
+        )
         assert manager._scan_worker is not None
         gc.collect()
         qt_app.processEvents()
         manager.refresh()
         assert manager._scan_busy
-        _wait_until(qt_app, lambda: not manager._scan_busy)
+        _wait_until(
+            qt_app,
+            lambda: not manager._scan_busy
+            and not thread_is_running(manager._scan_thread),
+        )
         gc.collect()
         qt_app.processEvents()
     finally:
@@ -70,13 +80,105 @@ def test_second_install_can_start_after_first_finishes(
     )
     manager = MapManagerApp(qt_app)
     try:
-        _wait_until(qt_app, lambda: not manager._scan_busy)
+        _wait_until(
+            qt_app,
+            lambda: not manager._scan_busy
+            and not thread_is_running(manager._scan_thread),
+        )
         remote = RemoteMap("Andorra_europe_2.obf.zip", "Andorra_europe", 99)
         manager._start_worker(installs=(remote,))
-        _wait_until(qt_app, lambda: not manager._download_busy)
-        _wait_until(qt_app, lambda: not manager._scan_busy)
+        _wait_until(
+            qt_app,
+            lambda: not manager._download_busy
+            and not thread_is_running(manager._download_thread),
+        )
+        _wait_until(
+            qt_app,
+            lambda: not manager._scan_busy
+            and not thread_is_running(manager._scan_thread),
+        )
         manager._start_worker(installs=(remote,))
         assert manager._download_busy
-        _wait_until(qt_app, lambda: not manager._download_busy)
+        _wait_until(
+            qt_app,
+            lambda: not manager._download_busy
+            and not thread_is_running(manager._download_thread),
+        )
+    finally:
+        _shutdown(manager, qt_app)
+
+
+def test_replug_reactivates_and_retries_scan(
+    qt_app: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    phone = {"present": False}
+    scans = {"count": 0, "present_scans": 0}
+
+    def fake_find(self) -> UsbDevice | None:  # noqa: ANN001
+        if not phone["present"]:
+            return None
+        return UsbDevice("18d1", "4ee1", "Fairphone", "The Fairphone (Gen. 6)")
+
+    def fake_run(self) -> None:  # noqa: ANN001
+        scans["count"] += 1
+        if not phone["present"]:
+            self.finished.emit(
+                ScanResult(
+                    phone_present=False,
+                    plan=None,
+                    error="Aucun Fairphone 6 détecté.",
+                )
+            )
+            return
+        if scans["present_scans"] == 0:
+            scans["present_scans"] += 1
+            self.finished.emit(
+                ScanResult(
+                    phone_present=True,
+                    plan=None,
+                    error="MTP pas encore prêt.",
+                )
+            )
+            return
+        scans["present_scans"] += 1
+        self.finished.emit(
+            ScanResult(phone_present=True, plan=UpdatePlan(proposals=()))
+        )
+
+    monkeypatch.setattr(
+        "osmand_map_manager.ui.app.SysfsDeviceWatcher.find_fairphone",
+        fake_find,
+    )
+    monkeypatch.setattr(
+        "osmand_map_manager.ui.app.ScanWorker.run",
+        fake_run,
+    )
+    manager = MapManagerApp(qt_app)
+    try:
+        _wait_until(
+            qt_app,
+            lambda: not manager._scan_busy
+            and not thread_is_running(manager._scan_thread),
+        )
+        manager._window.hide()
+        phone["present"] = True
+        manager._poll_phone()
+        assert manager._window.isVisible()
+        _wait_until(
+            qt_app,
+            lambda: scans["present_scans"] >= 1
+            and not manager._scan_busy
+            and not thread_is_running(manager._scan_thread),
+        )
+        assert manager._last_scan_ok is False
+        manager._poll_phone()
+        _wait_until(qt_app, lambda: manager._last_scan_ok)
+        assert scans["count"] >= 2
+        phone["present"] = False
+        manager._poll_phone()
+        manager._window.hide()
+        phone["present"] = True
+        manager._poll_phone()
+        assert manager._window.isVisible()
     finally:
         _shutdown(manager, qt_app)
