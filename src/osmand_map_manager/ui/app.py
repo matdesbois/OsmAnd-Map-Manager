@@ -26,6 +26,17 @@ from osmand_map_manager.ui.main_window import MainWindow
 CACHE_DIR = Path.home() / ".cache" / "osmand-map-manager"
 
 
+def join_thread(thread: QThread | None) -> None:
+    """Attend la fin d'un QThread encore référencé. Un objet déjà détruit est ignoré."""
+    if thread is None:
+        return
+    try:
+        thread.quit()
+        thread.wait(10000)
+    except RuntimeError:
+        return
+
+
 class ScanWorker(QObject):
     finished = Signal(object)
 
@@ -98,6 +109,10 @@ class MapManagerApp(QObject):
         self._phone_was_present = False
         self._scan_busy = False
         self._download_busy = False
+        self._scan_thread: QThread | None = None
+        self._scan_worker: ScanWorker | None = None
+        self._download_thread: QThread | None = None
+        self._download_worker: UpdateWorker | None = None
 
         self._tray = QSystemTrayIcon(self._window)
         self._tray.setIcon(qt_app.style().standardIcon(qt_app.style().StandardPixmap.SP_DriveHDIcon))
@@ -122,11 +137,13 @@ class MapManagerApp(QObject):
         self._timer.timeout.connect(self._poll_phone)
         self._timer.start()
         self._window.show()
+        qt_app.aboutToQuit.connect(self._shutdown_threads)
         self.refresh()
 
     def refresh(self) -> None:
         if self._scan_busy:
             return
+        join_thread(self._scan_thread)
         self._scan_busy = True
         self._window.set_busy("Lecture du Fairphone et du catalogue…")
         thread = QThread(self)
@@ -135,8 +152,6 @@ class MapManagerApp(QObject):
         thread.started.connect(worker.run)
         worker.finished.connect(self._on_scan_finished)
         worker.finished.connect(thread.quit)
-        worker.finished.connect(worker.deleteLater)
-        thread.finished.connect(thread.deleteLater)
         self._scan_thread = thread
         self._scan_worker = worker
         thread.start()
@@ -183,6 +198,7 @@ class MapManagerApp(QObject):
     ) -> None:
         if self._download_busy:
             return
+        join_thread(self._download_thread)
         self._download_busy = True
         self._window.set_busy("Préparation du transfert…")
         thread = QThread(self)
@@ -193,16 +209,16 @@ class MapManagerApp(QObject):
         worker.bytes_progress.connect(self._window.set_byte_progress)
         worker.finished.connect(self._on_update_finished)
         worker.finished.connect(thread.quit)
-        worker.finished.connect(worker.deleteLater)
-        thread.finished.connect(thread.deleteLater)
         self._download_thread = thread
         self._download_worker = worker
         thread.start()
 
+    def _shutdown_threads(self) -> None:
+        join_thread(self._scan_thread)
+        join_thread(self._download_thread)
+
     def _on_scan_finished(self, result: ScanResult) -> None:
         self._scan_busy = False
-        self._scan_thread = None
-        self._scan_worker = None
         self._window.hide_progress()
         self._window.show_scan(result)
         if result.phone_present and not self._phone_was_present:
@@ -222,8 +238,6 @@ class MapManagerApp(QObject):
 
     def _on_update_finished(self, report: UpdateReport) -> None:
         self._download_busy = False
-        self._download_thread = None
-        self._download_worker = None
         self._window.hide_progress()
         if report.ok:
             names = ", ".join(report.updated)
