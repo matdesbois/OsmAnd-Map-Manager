@@ -53,6 +53,8 @@ def _read_usb_device(device_dir: Path) -> UsbDevice | None:
         product_id=product_id.lower(),
         manufacturer=_read_text(device_dir / "manufacturer") or "",
         product=_read_text(device_dir / "product") or "",
+        busnum=_read_int(device_dir / "busnum"),
+        devnum=_read_int(device_dir / "devnum"),
     )
 
 
@@ -60,4 +62,14 @@ def _read_text(path: Path) -> str | None:
     try:
         return path.read_text(encoding="utf-8").strip()
     except OSError:
+        return None
+
+
+def _read_int(path: Path) -> int | None:
+    text = _read_text(path)
+    if text is None:
+        return None
+    try:
+        return int(text)
+    except ValueError:
         return None

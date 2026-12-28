@@ -55,7 +55,7 @@ Le zip est récupéré en HTTPS (`https://download.osmand.net/download?file=…`
 
 ### Téléphone MTP
 
-Le Fairphone 6 est reconnu par USB `18d1:4ee1` (ou `4ee2`) **et** la chaîne produit `The Fairphone (Gen. 6)`. Le VID/PID seul ne suffit pas. L’inventaire lit `Android/data/net.osmand/files/` via `gio` / `gvfs`, à partir de l’URI MTP réellement montée, pas seulement `mtp://[usb:bus,dev]/`. `gvfs-backends` est requis. Le remplacement ou l’installation copie d’abord vers `nom.obf.part`, vérifie la taille, puis renomme. Une mise à jour ne remplace que les cartes déjà présentes. Une installation refuse une carte déjà là. Fermez OsmAnd avant le transfert. Le 28 décembre 2026, la mise à jour a fonctionné sur le Fairphone 6.
+Le Fairphone 6 est reconnu par USB `18d1:4ee1` (ou `4ee2`) **et** la chaîne produit `The Fairphone (Gen. 6)`. Le VID/PID seul ne suffit pas. L’inventaire lit `Android/data/net.osmand/files/` via `gio` / `gvfs`. Il repère le volume avec `gio mount -li`, le monte s’il n’est pas encore monté, puis lit l’URI MTP réelle, y compris `mtp://[usb:bus,dev]/`. `gvfs-backends` est requis. Le remplacement ou l’installation copie d’abord vers `nom.obf.part`, vérifie la taille, puis renomme. Une mise à jour ne remplace que les cartes déjà présentes. Une installation refuse une carte déjà là. Fermez OsmAnd avant le transfert. Le 28 décembre 2026, la mise à jour a fonctionné sur le Fairphone 6.
 
 ## Installation et lancement
 
