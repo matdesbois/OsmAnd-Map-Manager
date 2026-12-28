@@ -63,4 +63,8 @@ def test_main_window_lists_installable_maps(qt_app: QApplication) -> None:
     window.install_table.selectRow(0)
     assert window.install_button.isEnabled()
     assert window.selected_installs()[0].key == "Andorra_europe"
+    window.set_busy("Installation…")
+    assert not window.install_button.isEnabled()
+    window.hide_progress()
+    assert window.install_button.isEnabled()
     window.close()

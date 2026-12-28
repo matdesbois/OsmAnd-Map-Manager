@@ -96,8 +96,8 @@ class MapManagerApp(QObject):
         self._catalog = HttpRemoteCatalog(cache_path=CACHE_DIR / "indexes.xml")
         self._window = MainWindow()
         self._phone_was_present = False
-        self._scan_thread: QThread | None = None
-        self._download_thread: QThread | None = None
+        self._scan_busy = False
+        self._download_busy = False
 
         self._tray = QSystemTrayIcon(self._window)
         self._tray.setIcon(qt_app.style().standardIcon(qt_app.style().StandardPixmap.SP_DriveHDIcon))
@@ -125,8 +125,9 @@ class MapManagerApp(QObject):
         self.refresh()
 
     def refresh(self) -> None:
-        if self._scan_thread is not None and self._scan_thread.isRunning():
+        if self._scan_busy:
             return
+        self._scan_busy = True
         self._window.set_busy("Lecture du Fairphone et du catalogue…")
         thread = QThread(self)
         worker = ScanWorker(self._catalog)
@@ -180,8 +181,9 @@ class MapManagerApp(QObject):
         plan: UpdatePlan | None = None,
         installs: tuple[RemoteMap, ...] = (),
     ) -> None:
-        if self._download_thread is not None and self._download_thread.isRunning():
+        if self._download_busy:
             return
+        self._download_busy = True
         self._window.set_busy("Préparation du transfert…")
         thread = QThread(self)
         worker = UpdateWorker(plan=plan, installs=installs)
@@ -198,6 +200,9 @@ class MapManagerApp(QObject):
         thread.start()
 
     def _on_scan_finished(self, result: ScanResult) -> None:
+        self._scan_busy = False
+        self._scan_thread = None
+        self._scan_worker = None
         self._window.hide_progress()
         self._window.show_scan(result)
         if result.phone_present and not self._phone_was_present:
@@ -216,6 +221,9 @@ class MapManagerApp(QObject):
         self._phone_was_present = result.phone_present
 
     def _on_update_finished(self, report: UpdateReport) -> None:
+        self._download_busy = False
+        self._download_thread = None
+        self._download_worker = None
         self._window.hide_progress()
         if report.ok:
             names = ", ".join(report.updated)
