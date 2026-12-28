@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QThread, QTimer, Signal
-from PySide6.QtGui import QAction
+from PySide6.QtGui import QAction, QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
@@ -27,6 +27,15 @@ from osmand_map_manager.ui.main_window import MainWindow
 CACHE_DIR = Path.home() / ".cache" / "osmand-map-manager"
 INSTANCE_KEY = "osmand-map-manager"
 MTP_RETRY_LIMIT = 5
+ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+
+
+def osmand_icon() -> QIcon:
+    for name in ("osmand.png", "osmand.svg"):
+        icon = QIcon(str(ASSETS_DIR / name))
+        if not icon.isNull():
+            return icon
+    return QIcon()
 
 
 def join_thread(thread: QThread | None) -> None:
@@ -131,8 +140,10 @@ class MapManagerApp(QObject):
         self._download_thread: QThread | None = None
         self._download_worker: UpdateWorker | None = None
 
+        icon = osmand_icon()
+        self._window.setWindowIcon(icon)
         self._tray = QSystemTrayIcon(self._window)
-        self._tray.setIcon(qt_app.style().standardIcon(qt_app.style().StandardPixmap.SP_DriveHDIcon))
+        self._tray.setIcon(icon)
         self._tray.setToolTip("OsmAnd Map Manager")
         menu = QMenu()
         show_action = QAction("Afficher", menu)
@@ -349,6 +360,7 @@ def listen_for_activation(manager: MapManagerApp, key: str = INSTANCE_KEY) -> QL
 
 def main(argv: list[str] | None = None) -> int:
     qt_app = QApplication(argv if argv is not None else sys.argv)
+    qt_app.setWindowIcon(osmand_icon())
     qt_app.setQuitOnLastWindowClosed(False)
     if notify_running_instance():
         return 0
