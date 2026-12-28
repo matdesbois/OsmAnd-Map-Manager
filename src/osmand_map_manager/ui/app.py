@@ -61,7 +61,10 @@ class ScanWorker(QObject):
         result = scan_phone(
             self._watcher,
             self._catalog,
-            lambda: MtpPhoneStorage.connect(SubprocessGioClient()),
+            lambda: MtpPhoneStorage.connect(
+                SubprocessGioClient(),
+                self._watcher.find_fairphone(),
+            ),
         )
         self.finished.emit(result)
 

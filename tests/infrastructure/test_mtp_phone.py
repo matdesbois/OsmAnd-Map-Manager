@@ -22,11 +22,14 @@ class FakeGio:
         self.supports_move = True
 
     def run(self, args: Sequence[str]) -> str:
-        if args[:2] == ["mount", "-l"]:
+        if args[:2] in (["mount", "-l"], ["mount", "-li"]):
             return (
                 "Volume(0): The Fairphone (Gen. 6)\n"
+                f"  activation_root={VOLUME}\n"
                 f"  Mount(0): The Fairphone (Gen. 6) -> {VOLUME}\n"
             )
+        if args[0] == "mount" and len(args) == 2:
+            return ""
         if args[0] == "list":
             uri = args[1].rstrip("/")
             if uri == VOLUME.rstrip("/"):
@@ -130,9 +133,75 @@ def test_mtp_replace_refuses_missing_map(tmp_path: Path) -> None:
 def test_mtp_missing_volume_is_actionable() -> None:
     class EmptyGio(FakeGio):
         def run(self, args: Sequence[str]) -> str:
-            if args[:2] == ["mount", "-l"]:
+            if args[:2] in (["mount", "-l"], ["mount", "-li"]):
                 return "Drive(0): nothing\n"
             return super().run(args)
 
     with pytest.raises(PhoneStorageError, match="Transfert de fichiers"):
         MtpPhoneStorage.connect(EmptyGio())
+
+
+def test_mtp_mounts_unmounted_fairphone_volume() -> None:
+    mounted = {"done": False}
+
+    class UnmountedGio(FakeGio):
+        def run(self, args: Sequence[str]) -> str:
+            if args[:2] == ["mount", "-li"]:
+                if mounted["done"]:
+                    return super().run(args)
+                return (
+                    "Volume(0): The Fairphone (Gen. 6)\n"
+                    f"  activation_root={VOLUME}\n"
+                    "  can_mount=1\n"
+                )
+            if args[0] == "mount" and len(args) == 2:
+                mounted["done"] = True
+                return ""
+            return super().run(args)
+
+    phone = MtpPhoneStorage.connect(UnmountedGio())
+    assert mounted["done"] is True
+    assert phone.file_size("World_basemap_mini.obf") == 72_773_393
+
+
+def test_mtp_accepts_usb_uri_for_connected_fairphone() -> None:
+    from osmand_map_manager.application.ports import UsbDevice
+
+    usb_volume = "mtp://[usb:002,013]/"
+
+    class UsbUriGio(FakeGio):
+        def run(self, args: Sequence[str]) -> str:
+            if args[:2] == ["mount", "-li"]:
+                return (
+                    "Volume(0): Android\n"
+                    f"  activation_root={usb_volume}\n"
+                    f"  Mount(0): Android -> {usb_volume}\n"
+                )
+            if args[0] == "list":
+                uri = args[1].rstrip("/")
+                if uri == usb_volume.rstrip("/"):
+                    return "Espace de stockage interne partagé\n"
+                if uri == (
+                    usb_volume
+                    + "Espace%20de%20stockage%20interne%20partag%C3%A9"
+                    + "/Android/data/net.osmand/files"
+                ):
+                    return "\n".join(self.files) + "\n"
+            if args[0] in {"info", "copy", "remove", "move"}:
+                rewritten = list(args)
+                rewritten[-1] = rewritten[-1].replace(usb_volume, VOLUME)
+                if args[0] == "copy":
+                    rewritten[2] = rewritten[2].replace(usb_volume, VOLUME)
+                return super().run(rewritten)
+            return super().run(args)
+
+    device = UsbDevice(
+        "18d1",
+        "4ee1",
+        "Fairphone",
+        "The Fairphone (Gen. 6)",
+        busnum=2,
+        devnum=13,
+    )
+    phone = MtpPhoneStorage.connect(UsbUriGio(), device)
+    assert phone.file_size("itinerary.gpx") == 42

@@ -39,6 +39,8 @@ class UsbDevice:
     product_id: str
     manufacturer: str
     product: str
+    busnum: int | None = None
+    devnum: int | None = None
 
 
 class DeviceWatcher(Protocol):
