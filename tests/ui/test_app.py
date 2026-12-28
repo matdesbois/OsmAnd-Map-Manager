@@ -1,3 +1,4 @@
+import gc
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -35,6 +36,7 @@ def _wait_until(qt_app: QApplication, predicate, timeout_ms: int = 5000) -> None
 
 def _shutdown(manager: MapManagerApp, qt_app: QApplication) -> None:
     manager._timer.stop()
+    manager._shutdown_threads()
     manager._tray.hide()
     manager._window.close()
     qt_app.processEvents()
@@ -44,9 +46,14 @@ def test_second_refresh_after_scan_finishes(qt_app: QApplication) -> None:
     manager = MapManagerApp(qt_app)
     try:
         _wait_until(qt_app, lambda: not manager._scan_busy)
+        assert manager._scan_worker is not None
+        gc.collect()
+        qt_app.processEvents()
         manager.refresh()
         assert manager._scan_busy
         _wait_until(qt_app, lambda: not manager._scan_busy)
+        gc.collect()
+        qt_app.processEvents()
     finally:
         _shutdown(manager, qt_app)
 
