@@ -9,10 +9,10 @@ Périmètre retenu pour la v1 :
 - paquet OsmAnd **`net.osmand`** ;
 - cartes **standard** seulement ;
 - appareil **Fairphone 6** uniquement ;
-- au branchement : **fenêtre et icône de notification** ;
+- au branchement : **fenêtre et icône de notification** au logo OsmAnd ;
 - licence **MIT**.
 
-Le dépôt contient le téléchargeur HTTPS, l’adaptateur MTP, une **UI PySide6** et l’orchestration : détection, proposition de mise à jour, proposition d’installation, téléchargement, transfert, bilan. Les tests n’appellent pas le serveur OsmAnd et n’exigent pas de téléphone. Le 28 décembre 2026, la mise à jour d’une carte a fonctionné sur le Fairphone 6 de l’utilisateur.
+Le dépôt contient le téléchargeur HTTPS, l’adaptateur MTP, une **UI PySide6** et l’orchestration : détection, proposition de mise à jour, proposition d’installation, téléchargement, transfert, bilan. Les tests n’appellent pas le serveur OsmAnd et n’exigent pas de téléphone. Le 28 décembre 2026, la mise à jour d’une carte a fonctionné sur le Fairphone 6 de l’utilisateur. L’icône de notification reprend le symbole officiel OsmAnd (`logo/osmand/symbol_osmand.svg` dans OsmAnd-misc). OsmAnd et son logo restent la propriété de leurs auteurs.
 
 ## Pourquoi cet outil
 

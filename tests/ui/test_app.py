@@ -19,6 +19,7 @@ from osmand_map_manager.ui.app import (
     MapManagerApp,
     listen_for_activation,
     notify_running_instance,
+    osmand_icon,
     thread_is_running,
 )
 
@@ -48,6 +49,17 @@ def _shutdown(manager: MapManagerApp, qt_app: QApplication) -> None:
     manager._tray.hide()
     manager._window.close()
     qt_app.processEvents()
+
+
+def test_tray_uses_osmand_logo(qt_app: QApplication) -> None:
+    icon = osmand_icon()
+    assert not icon.isNull()
+    manager = MapManagerApp(qt_app)
+    try:
+        assert not manager._tray.icon().isNull()
+        assert not manager._window.windowIcon().isNull()
+    finally:
+        _shutdown(manager, qt_app)
 
 
 def test_second_refresh_after_scan_finishes(qt_app: QApplication) -> None:
