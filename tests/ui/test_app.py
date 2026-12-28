@@ -15,6 +15,7 @@ from osmand_map_manager.application.ports import UsbDevice
 from osmand_map_manager.application.scan_phone import ScanResult
 from osmand_map_manager.domain.maps import RemoteMap, UpdatePlan
 from osmand_map_manager.ui.app import (
+    MTP_RETRY_LIMIT,
     MapManagerApp,
     listen_for_activation,
     notify_running_instance,
@@ -204,5 +205,62 @@ def test_second_launch_activates_running_instance(qt_app: QApplication) -> None:
         assert notify_running_instance(key) is True
         _wait_until(qt_app, lambda: manager._window.isVisible())
         assert manager._window.isVisible()
+    finally:
+        _shutdown(manager, qt_app)
+
+
+def test_mtp_retry_stops_after_limit(
+    qt_app: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scans = {"count": 0}
+
+    def fake_find(self) -> UsbDevice | None:  # noqa: ANN001
+        return UsbDevice("18d1", "4ee1", "Fairphone", "The Fairphone (Gen. 6)")
+
+    def fake_run(self) -> None:  # noqa: ANN001
+        scans["count"] += 1
+        self.finished.emit(
+            ScanResult(
+                phone_present=True,
+                plan=None,
+                error="MTP pas encore prêt.",
+            )
+        )
+
+    monkeypatch.setattr(
+        "osmand_map_manager.ui.app.SysfsDeviceWatcher.find_fairphone",
+        fake_find,
+    )
+    monkeypatch.setattr(
+        "osmand_map_manager.ui.app.ScanWorker.run",
+        fake_run,
+    )
+    manager = MapManagerApp(qt_app)
+    try:
+        _wait_until(
+            qt_app,
+            lambda: not manager._scan_busy
+            and not thread_is_running(manager._scan_thread),
+        )
+        for _ in range(MTP_RETRY_LIMIT + 3):
+            manager._poll_phone()
+            _wait_until(
+                qt_app,
+                lambda: not manager._scan_busy
+                and not thread_is_running(manager._scan_thread),
+            )
+        assert manager._last_scan_ok is False
+        assert manager._scan_retries == MTP_RETRY_LIMIT
+        stopped_at = scans["count"]
+        manager._poll_phone()
+        qt_app.processEvents()
+        assert scans["count"] == stopped_at
+        manager.refresh()
+        _wait_until(
+            qt_app,
+            lambda: not manager._scan_busy
+            and not thread_is_running(manager._scan_thread),
+        )
+        assert scans["count"] == stopped_at + 1
     finally:
         _shutdown(manager, qt_app)
