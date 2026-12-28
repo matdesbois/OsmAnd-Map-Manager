@@ -1,0 +1,4 @@
+# Fairphone 6 : lancer OsmAnd Map Manager au branchement USB.
+# Le VID/PID 18d1:4ee1 est partagé ; le nom produit évite les autres Android.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="18d1", ATTR{idProduct}=="4ee1", ATTR{product}=="The Fairphone (Gen. 6)", RUN+="/usr/local/lib/osmand-map-manager/usb-launch.sh"
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="18d1", ATTR{idProduct}=="4ee2", ATTR{product}=="The Fairphone (Gen. 6)", RUN+="/usr/local/lib/osmand-map-manager/usb-launch.sh"

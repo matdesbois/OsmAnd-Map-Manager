@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QThread, QTimer, Signal
 from PySide6.QtGui import QAction
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from osmand_map_manager.application.apply_updates import (
@@ -24,6 +25,7 @@ from osmand_map_manager.infrastructure.usb.sysfs import SysfsDeviceWatcher
 from osmand_map_manager.ui.main_window import MainWindow
 
 CACHE_DIR = Path.home() / ".cache" / "osmand-map-manager"
+INSTANCE_KEY = "osmand-map-manager"
 
 
 def join_thread(thread: QThread | None) -> None:
@@ -269,13 +271,51 @@ class MapManagerApp(QObject):
 
     def _on_tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
-            self._window.show()
-            self._window.raise_()
+            self.activate_window()
+
+    def activate_window(self) -> None:
+        self._window.show()
+        self._window.raise_()
+        self._window.activateWindow()
+        self.refresh()
+
+
+def notify_running_instance(key: str = INSTANCE_KEY) -> bool:
+    socket = QLocalSocket()
+    socket.connectToServer(key)
+    if not socket.waitForConnected(300):
+        return False
+    socket.write(b"activate\n")
+    socket.flush()
+    socket.waitForBytesWritten(300)
+    socket.disconnectFromServer()
+    return True
+
+
+def listen_for_activation(manager: MapManagerApp, key: str = INSTANCE_KEY) -> QLocalServer:
+    QLocalServer.removeServer(key)
+    server = QLocalServer(manager)
+    if not server.listen(key):
+        raise RuntimeError(f"Impossible d'écouter l'instance unique : {server.errorString()}")
+
+    def _on_connection() -> None:
+        connection = server.nextPendingConnection()
+        if connection is None:
+            return
+        connection.readyRead.connect(manager.activate_window)
+        if connection.bytesAvailable():
+            manager.activate_window()
+
+    server.newConnection.connect(_on_connection)
+    return server
 
 
 def main(argv: list[str] | None = None) -> int:
     qt_app = QApplication(argv if argv is not None else sys.argv)
     qt_app.setQuitOnLastWindowClosed(False)
+    if notify_running_instance():
+        return 0
     manager = MapManagerApp(qt_app)
+    manager._instance_server = listen_for_activation(manager)
     qt_app.aboutToQuit.connect(manager._tray.hide)
     return qt_app.exec()
