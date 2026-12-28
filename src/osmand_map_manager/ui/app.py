@@ -26,6 +26,7 @@ from osmand_map_manager.ui.main_window import MainWindow
 
 CACHE_DIR = Path.home() / ".cache" / "osmand-map-manager"
 INSTANCE_KEY = "osmand-map-manager"
+MTP_RETRY_LIMIT = 5
 
 
 def join_thread(thread: QThread | None) -> None:
@@ -119,6 +120,7 @@ class MapManagerApp(QObject):
         self._window = MainWindow()
         self._phone_was_present = False
         self._last_scan_ok = False
+        self._scan_retries = 0
         self._scan_busy = False
         self._download_busy = False
         self._scan_thread: QThread | None = None
@@ -153,6 +155,12 @@ class MapManagerApp(QObject):
         self.refresh()
 
     def refresh(self) -> None:
+        if self._scan_busy or thread_is_running(self._scan_thread):
+            return
+        self._scan_retries = 0
+        self._start_scan()
+
+    def _start_scan(self) -> None:
         if self._scan_busy or thread_is_running(self._scan_thread):
             return
         self._scan_busy = True
@@ -232,6 +240,10 @@ class MapManagerApp(QObject):
         self._window.hide_progress()
         self._window.show_scan(result)
         self._last_scan_ok = result.ok
+        if result.ok or not result.phone_present:
+            self._scan_retries = 0
+        else:
+            self._scan_retries += 1
         if result.phone_present and not self._phone_was_present:
             self._activate_window()
             updates = len(result.plan.updates) if result.plan is not None else 0
@@ -268,11 +280,16 @@ class MapManagerApp(QObject):
         if present and not self._phone_was_present:
             self._activate_window()
             self.refresh()
-        elif present and not self._last_scan_ok:
-            self.refresh()
+        elif (
+            present
+            and not self._last_scan_ok
+            and self._scan_retries < MTP_RETRY_LIMIT
+        ):
+            self._start_scan()
         elif not present and self._phone_was_present:
             self._phone_was_present = False
             self._last_scan_ok = False
+            self._scan_retries = 0
             self._window.show_scan(
                 ScanResult(
                     phone_present=False,
