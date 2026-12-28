@@ -205,3 +205,53 @@ def test_mtp_accepts_usb_uri_for_connected_fairphone() -> None:
     )
     phone = MtpPhoneStorage.connect(UsbUriGio(), device)
     assert phone.file_size("itinerary.gpx") == 42
+
+
+def test_mtp_retries_empty_list_after_mount(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "osmand_map_manager.infrastructure.phone.mtp.LIST_RETRY_DELAY_S",
+        0,
+    )
+    lists = {"count": 0}
+
+    class EmptyThenReadyGio(FakeGio):
+        def run(self, args: Sequence[str]) -> str:
+            if args[0] == "list" and args[1].rstrip("/") == VOLUME.rstrip("/"):
+                lists["count"] += 1
+                if lists["count"] == 1:
+                    return ""
+            return super().run(args)
+
+    phone = MtpPhoneStorage.connect(EmptyThenReadyGio())
+    assert lists["count"] >= 2
+    assert phone.file_size("World_basemap_mini.obf") == 72_773_393
+
+
+def test_mtp_falls_back_to_gvfs_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "osmand_map_manager.infrastructure.phone.mtp.LIST_RETRY_DELAY_S",
+        0,
+    )
+    host = tmp_path / "mtp:host=Fairphone_The_Fairphone__Gen._6__4ccdc74f"
+    storage = host / "Espace de stockage interne partagé"
+    osmand = storage / "Android" / "data" / "net.osmand" / "files"
+    osmand.mkdir(parents=True)
+    (osmand / "World_basemap_mini.obf").write_bytes(b"abc")
+    monkeypatch.setattr(
+        "osmand_map_manager.infrastructure.phone.mtp._gvfs_root",
+        lambda: tmp_path,
+    )
+
+    class FailingListGio(FakeGio):
+        def run(self, args: Sequence[str]) -> str:
+            if args[0] == "list":
+                raise GioError("volume not mounted")
+            if args[0] == "info":
+                raise GioError("volume not mounted")
+            return super().run(args)
+
+    phone = MtpPhoneStorage.connect(FailingListGio())
+    listed = {item.name: item.size_bytes for item in phone.list_files()}
+    assert listed["World_basemap_mini.obf"] == 3

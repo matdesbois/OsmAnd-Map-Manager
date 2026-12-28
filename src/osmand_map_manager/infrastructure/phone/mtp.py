@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import os
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 from osmand_map_manager.application.ports import StoredFile, UsbDevice
 from osmand_map_manager.infrastructure.phone.gio import GioClient, GioError
@@ -18,6 +20,8 @@ INTERNAL_STORAGE_MARKERS = (
     "internal shared storage",
     "internal storage",
 )
+LIST_ATTEMPTS = 5
+LIST_RETRY_DELAY_S = 0.4
 
 
 class PhoneStorageError(Exception):
@@ -42,21 +46,27 @@ class MtpPhoneStorage:
         return storage
 
     def list_files(self) -> Sequence[StoredFile]:
-        uri = self._require_uri()
-        names = [line.strip() for line in self._gio.run(["list", uri]).splitlines()]
+        names = self._list_file_names(self._require_uri())
         files: list[StoredFile] = []
         for name in names:
-            if not name or name.endswith("/"):
-                continue
             files.append(StoredFile(name=name, size_bytes=self.file_size(name)))
         return tuple(files)
 
     def file_size(self, name: str) -> int:
-        info = self._gio.run(["info", "-a", "standard::size", self._child_uri(name)])
+        try:
+            info = self._gio.run(["info", "-a", "standard::size", self._child_uri(name)])
+        except GioError:
+            fuse_file = self._fuse_child(self._require_uri(), name)
+            if fuse_file is not None and fuse_file.is_file():
+                return fuse_file.stat().st_size
+            raise PhoneStorageError(f"Taille MTP introuvable pour {name}.")
         for line in info.splitlines():
             stripped = line.strip()
             if stripped.startswith("standard::size:"):
                 return int(stripped.split("standard::size:", 1)[1].strip())
+        fuse_file = self._fuse_child(self._require_uri(), name)
+        if fuse_file is not None and fuse_file.is_file():
+            return fuse_file.stat().st_size
         raise PhoneStorageError(f"Taille MTP introuvable pour {name}.")
 
     def write_file(self, name: str, data: bytes) -> None:
@@ -161,12 +171,13 @@ class MtpPhoneStorage:
         storage = self._find_internal_storage(volume)
         osmand_uri = _join_uri(storage, OSMAND_RELATIVE_DIR)
         try:
-            self._gio.run(["list", osmand_uri])
-        except GioError as exc:
+            self._list_names(osmand_uri)
+        except PhoneStorageError as exc:
             raise PhoneStorageError(
                 "Dossier OsmAnd introuvable en MTP : "
                 f"{OSMAND_RELATIVE_DIR}. Vérifiez que le téléphone est "
-                "déverrouillé, en transfert de fichiers, et que net.osmand est installé."
+                "déverrouillé, en transfert de fichiers, et que net.osmand est installé. "
+                f"{exc}"
             ) from exc
         return osmand_uri
 
@@ -185,8 +196,7 @@ class MtpPhoneStorage:
                 "Aucun volume MTP Fairphone visible. Déverrouillez le téléphone "
                 "et choisissez Transfert de fichiers."
             )
-        if not chosen.mounted:
-            self._mount_volume(chosen.uri)
+        self._mount_volume(chosen.uri)
         return chosen.uri
 
     def _mount_volume(self, uri: str) -> None:
@@ -198,28 +208,77 @@ class MtpPhoneStorage:
                 return
             raise PhoneStorageError(
                 "Impossible de monter le volume MTP du Fairphone. "
-                "Déverrouillez le téléphone et choisissez Transfert de fichiers."
+                f"{exc} Déverrouillez le téléphone et choisissez Transfert de fichiers."
             ) from exc
 
     def _find_internal_storage(self, volume_uri: str) -> str:
         try:
-            names = [
-                line.strip().rstrip("/")
-                for line in self._gio.run(["list", volume_uri]).splitlines()
-                if line.strip()
-            ]
-        except GioError as exc:
+            names = self._list_names(volume_uri)
+        except PhoneStorageError as exc:
             raise PhoneStorageError(
-                "Volume MTP Fairphone illisible. Déverrouillez le téléphone."
+                "Volume MTP Fairphone illisible. Déverrouillez le téléphone. "
+                f"{exc}"
             ) from exc
         for name in names:
             if name.lower() in INTERNAL_STORAGE_MARKERS:
                 return _join_uri(volume_uri, name)
         if len(names) == 1:
             return _join_uri(volume_uri, names[0])
+        visible = ", ".join(names) if names else "aucun dossier"
         raise PhoneStorageError(
-            "Stockage interne MTP introuvable sur le Fairphone 6."
+            "Stockage interne MTP introuvable sur le Fairphone 6. "
+            f"Vu : {visible}."
         )
+
+    def _list_names(self, uri: str) -> list[str]:
+        return self._list_entries(uri, files_only=False)
+
+    def _list_file_names(self, uri: str) -> list[str]:
+        return self._list_entries(uri, files_only=True)
+
+    def _list_entries(self, uri: str, *, files_only: bool) -> list[str]:
+        last_error: Exception | None = None
+        for attempt in range(LIST_ATTEMPTS):
+            try:
+                names = []
+                for line in self._gio.run(["list", uri]).splitlines():
+                    stripped = line.strip()
+                    if files_only and stripped.endswith("/"):
+                        continue
+                    name = _normalize_entry(stripped)
+                    if name:
+                        names.append(name)
+                if names:
+                    return names
+            except GioError as exc:
+                last_error = exc
+            fuse_names = self._fuse_list_names(uri, files_only=files_only)
+            if fuse_names:
+                return fuse_names
+            if attempt + 1 < LIST_ATTEMPTS:
+                time.sleep(LIST_RETRY_DELAY_S)
+        if last_error is not None:
+            raise PhoneStorageError(str(last_error)) from last_error
+        return []
+
+    def _fuse_list_names(self, uri: str, *, files_only: bool) -> list[str]:
+        directory = _gvfs_dir_for_uri(uri)
+        if directory is None or not directory.is_dir():
+            return []
+        names = []
+        for path in directory.iterdir():
+            if path.name.startswith("."):
+                continue
+            if files_only and not path.is_file():
+                continue
+            names.append(path.name)
+        return sorted(names)
+
+    def _fuse_child(self, uri: str, name: str) -> Path | None:
+        directory = _gvfs_dir_for_uri(uri)
+        if directory is None:
+            return None
+        return directory / name
 
 
 def _join_uri(base: str, relative: str) -> str:
@@ -310,6 +369,32 @@ def _select_fairphone_volume(
 def _looks_like_fairphone(volume: _MtpVolume) -> bool:
     blob = f"{volume.name} {volume.uri}".lower()
     return "fairphone" in blob or "gen. 6" in blob
+
+
+def _normalize_entry(line: str) -> str:
+    text = line.strip().rstrip("/")
+    if not text:
+        return ""
+    if "://" in text:
+        text = unquote(text.rsplit("/", 1)[-1])
+    return text
+
+
+def _gvfs_root() -> Path:
+    return Path(f"/run/user/{os.getuid()}/gvfs")
+
+
+def _gvfs_dir_for_uri(uri: str) -> Path | None:
+    if not uri.lower().startswith("mtp://"):
+        return None
+    relative = unquote(uri[6:]).strip("/")
+    if not relative:
+        return None
+    host, *parts = relative.split("/")
+    path = _gvfs_root() / f"mtp:host={host}"
+    for part in parts:
+        path /= part
+    return path
 
 
 def _usb_uri_matches(uri: str, busnum: int, devnum: int) -> bool:
