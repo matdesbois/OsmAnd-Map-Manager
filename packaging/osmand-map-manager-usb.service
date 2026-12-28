@@ -1,0 +1,7 @@
+[Unit]
+Description=Ouvrir OsmAnd Map Manager au branchement du Fairphone 6
+After=systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/osmand-map-manager/usb-launch.sh
