@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RULES = ROOT / "packaging" / "99-osmand-map-manager.rules"
 LAUNCH = ROOT / "packaging" / "usb-launch.sh"
 INSTALL = ROOT / "scripts" / "install-usb-launch.sh"
+SERVICE = ROOT / "packaging" / "osmand-map-manager-usb.service"
 
 
 def test_udev_rules_match_fairphone_6_only() -> None:
@@ -15,12 +16,25 @@ def test_udev_rules_match_fairphone_6_only() -> None:
     assert 'ATTR{idProduct}=="4ee1"' in text
     assert 'ATTR{idProduct}=="4ee2"' in text
     assert 'ATTR{product}=="The Fairphone (Gen. 6)"' in text
-    assert "usb-launch.sh" in text
+    assert 'TAG+="systemd"' in text
+    assert 'ENV{SYSTEMD_WANTS}+="osmand-map-manager-usb.service"' in text
+    assert "RUN+=" not in text
 
 
 def test_usb_launch_script_is_executable() -> None:
     assert LAUNCH.stat().st_mode & stat.S_IXUSR
     assert INSTALL.stat().st_mode & stat.S_IXUSR
+
+
+def test_usb_service_starts_launch_script() -> None:
+    text = SERVICE.read_text(encoding="utf-8")
+    assert "Type=oneshot" in text
+    assert "ExecStart=/usr/local/lib/osmand-map-manager/usb-launch.sh" in text
+    launch = LAUNCH.read_text(encoding="utf-8")
+    assert "systemd-run --user --collect" in launch
+    install = INSTALL.read_text(encoding="utf-8")
+    assert "osmand-map-manager-usb.service" in install
+    assert "systemctl daemon-reload" in install
 
 
 def test_usb_launch_dry_run_reads_config(tmp_path: Path) -> None:

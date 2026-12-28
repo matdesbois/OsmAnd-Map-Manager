@@ -84,10 +84,15 @@ Au lancement, l’application surveille le Fairphone 6. Au branchement ou au reb
 Pour ouvrir le programme tout seul au branchement USB, depuis le dossier du dépôt et avec le venv activé :
 
 ```bash
+cd ~/OsmAnd-Map-Manager
+source .venv/bin/activate
+git checkout main
+git pull origin main
+pip install -e ".[dev]"
 sh scripts/install-usb-launch.sh
 ```
 
-Le script demande `sudo`, installe une règle udev et retient le chemin de `osmand-map-manager`. Ensuite, branchez le Fairphone 6 déverrouillé en transfert de fichiers : la fenêtre s’ouvre. Si l’application tourne déjà, la même fenêtre revient au premier plan.
+Le script demande `sudo`, installe une règle udev, un service systemd et retient le chemin de `osmand-map-manager`. Ensuite, branchez le Fairphone 6 déverrouillé en transfert de fichiers : la fenêtre s’ouvre et reste ouverte. Si l’application tourne déjà, la même fenêtre revient au premier plan. Relancez `sh scripts/install-usb-launch.sh` après une mise à jour de ce mécanisme.
 
 Dépendances système pour l’inventaire réel : `gvfs-backends`, règles udev Android. Sur le Fairphone 6 mesuré : USB `18d1:4ee1`, `iProduct` `The Fairphone (Gen. 6)`.
 
