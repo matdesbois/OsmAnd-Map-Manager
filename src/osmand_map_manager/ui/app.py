@@ -37,6 +37,15 @@ def join_thread(thread: QThread | None) -> None:
         return
 
 
+def thread_is_running(thread: QThread | None) -> bool:
+    if thread is None:
+        return False
+    try:
+        return thread.isRunning()
+    except RuntimeError:
+        return False
+
+
 class ScanWorker(QObject):
     finished = Signal(object)
 
@@ -107,6 +116,7 @@ class MapManagerApp(QObject):
         self._catalog = HttpRemoteCatalog(cache_path=CACHE_DIR / "indexes.xml")
         self._window = MainWindow()
         self._phone_was_present = False
+        self._last_scan_ok = False
         self._scan_busy = False
         self._download_busy = False
         self._scan_thread: QThread | None = None
@@ -141,9 +151,8 @@ class MapManagerApp(QObject):
         self.refresh()
 
     def refresh(self) -> None:
-        if self._scan_busy:
+        if self._scan_busy or thread_is_running(self._scan_thread):
             return
-        join_thread(self._scan_thread)
         self._scan_busy = True
         self._window.set_busy("Lecture du Fairphone et du catalogue…")
         thread = QThread(self)
@@ -196,9 +205,8 @@ class MapManagerApp(QObject):
         plan: UpdatePlan | None = None,
         installs: tuple[RemoteMap, ...] = (),
     ) -> None:
-        if self._download_busy:
+        if self._download_busy or thread_is_running(self._download_thread):
             return
-        join_thread(self._download_thread)
         self._download_busy = True
         self._window.set_busy("Préparation du transfert…")
         thread = QThread(self)
@@ -221,9 +229,9 @@ class MapManagerApp(QObject):
         self._scan_busy = False
         self._window.hide_progress()
         self._window.show_scan(result)
+        self._last_scan_ok = result.ok
         if result.phone_present and not self._phone_was_present:
-            self._window.show()
-            self._window.raise_()
+            self._activate_window()
             updates = len(result.plan.updates) if result.plan is not None else 0
             message = (
                 result.error
@@ -256,9 +264,13 @@ class MapManagerApp(QObject):
     def _poll_phone(self) -> None:
         present = SysfsDeviceWatcher().find_fairphone() is not None
         if present and not self._phone_was_present:
+            self._activate_window()
+            self.refresh()
+        elif present and not self._last_scan_ok:
             self.refresh()
         elif not present and self._phone_was_present:
             self._phone_was_present = False
+            self._last_scan_ok = False
             self._window.show_scan(
                 ScanResult(
                     phone_present=False,
@@ -266,6 +278,11 @@ class MapManagerApp(QObject):
                     error="Fairphone 6 débranché.",
                 )
             )
+
+    def _activate_window(self) -> None:
+        self._window.show()
+        self._window.raise_()
+        self._window.activateWindow()
 
     def _on_tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
