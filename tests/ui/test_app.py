@@ -14,7 +14,12 @@ from osmand_map_manager.application.apply_updates import UpdateReport
 from osmand_map_manager.application.ports import UsbDevice
 from osmand_map_manager.application.scan_phone import ScanResult
 from osmand_map_manager.domain.maps import RemoteMap, UpdatePlan
-from osmand_map_manager.ui.app import MapManagerApp, thread_is_running
+from osmand_map_manager.ui.app import (
+    MapManagerApp,
+    listen_for_activation,
+    notify_running_instance,
+    thread_is_running,
+)
 
 
 @pytest.fixture(scope="module")
@@ -179,6 +184,25 @@ def test_replug_reactivates_and_retries_scan(
         manager._window.hide()
         phone["present"] = True
         manager._poll_phone()
+        assert manager._window.isVisible()
+    finally:
+        _shutdown(manager, qt_app)
+
+
+def test_second_launch_activates_running_instance(qt_app: QApplication) -> None:
+    manager = MapManagerApp(qt_app)
+    key = "osmand-map-manager-test"
+    try:
+        _wait_until(
+            qt_app,
+            lambda: not manager._scan_busy
+            and not thread_is_running(manager._scan_thread),
+        )
+        manager._window.hide()
+        server = listen_for_activation(manager, key)
+        manager._instance_server = server
+        assert notify_running_instance(key) is True
+        _wait_until(qt_app, lambda: manager._window.isVisible())
         assert manager._window.isVisible()
     finally:
         _shutdown(manager, qt_app)

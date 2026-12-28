@@ -81,6 +81,14 @@ python -m osmand_map_manager
 
 Au lancement, l’application surveille le Fairphone 6. Au branchement ou au rebranchement, elle affiche la fenêtre, une notification, l’inventaire MTP, les mises à jour et les cartes installables. Si le MTP n’est pas encore prêt, elle réessaie tant que le téléphone reste branché. Après confirmation, une barre de progression suit le téléchargement ; le transfert MTP s’affiche en animation d’attente. Les fichiers passent par `~/.cache/osmand-map-manager/maps/`, puis sont copiés en MTP.
 
+Pour ouvrir le programme tout seul au branchement USB, depuis le dossier du dépôt et avec le venv activé :
+
+```bash
+sh scripts/install-usb-launch.sh
+```
+
+Le script demande `sudo`, installe une règle udev et retient le chemin de `osmand-map-manager`. Ensuite, branchez le Fairphone 6 déverrouillé en transfert de fichiers : la fenêtre s’ouvre. Si l’application tourne déjà, la même fenêtre revient au premier plan.
+
 Dépendances système pour l’inventaire réel : `gvfs-backends`, règles udev Android. Sur le Fairphone 6 mesuré : USB `18d1:4ee1`, `iProduct` `The Fairphone (Gen. 6)`.
 
 ## Tests
