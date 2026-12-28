@@ -202,6 +202,9 @@ class MainWindow(QMainWindow):
         self.progress_bar.setRange(0, 1)
         self.progress_bar.setValue(0)
         self.refresh_button.setEnabled(True)
+        updates = self._plan is not None and bool(self._plan.updates)
+        self.update_button.setEnabled(updates)
+        self._sync_install_button()
 
     def _filter_installable(self, text: str) -> None:
         needle = text.strip().lower()
